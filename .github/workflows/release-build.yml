@@ -287,13 +287,10 @@ jobs:
           body_path: release-notes.md
           files: release-assets/*
 
-  deploy-pages:
-    name: 同步部署直链下载页与网页版 (Pages)
+  build-pages:
+    name: 构建 Pages 静态产物
     needs: publish-release
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -326,6 +323,14 @@ jobs:
         with:
           path: app/dist
 
+  deploy-pages:
+    name: 同步部署直链下载页与网页版 (Pages)
+    needs: build-pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
