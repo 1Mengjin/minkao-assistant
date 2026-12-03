@@ -1,79 +1,82 @@
 # 闽考小助手 · 福建省考刷题与考情分析平台
 
-> 题库与界面分离、支持多格式自主导卷、2026 福建真实考情分差定位与选岗、自带 API Key（BYOK）申论 AI 批改。
-> 同一套代码支持 **网页版 / PWA**、**Windows 桌面端（Tauri 2 `.exe`）** 与 **Android 手机端（Capacitor 7 `.apk`）**。
+> **克制极简、纯本地存储的福建省考备考工具**  
+> 集「沉浸刷题」「多格式自主导卷」「2026 福建考情选岗定位」「错题复盘」「BYOK 申论 AI 批改」于一体。同一套内核支持 **网页版 / PWA**、**Windows 桌面端（.exe）** 与 **Android 手机端（.apk）**。
 
 ---
 
-## 快速上线：3 步云端一键生成 EXE / APK 与直链下载页
+## 一、快速选择适合你的版本
 
-你无需在本地折腾 Rust 编译链或 Android Studio，全部由 GitHub Actions 在云端自动打包并生成分享下载页：
+| 版本形态 | 适用设备与场景 | 核心特点 |
+| --- | --- | --- |
+| **网页版 / PWA** | 手机 Safari/Chrome、iPad、Mac、任意电脑浏览器 | 零安装打开即用，支持「添加到主屏幕」离线全屏刷题 |
+| **Windows 桌面版（`.exe`）** | Windows 10 / 11 伏案模考、申论长文打字 | 基于 Tauri 2 构建（安装包约 5–10MB），提供中文向导安装版与绿色便携版，**免代理直连 DeepSeek 等大模型** |
+| **Android 手机版（`.apk`）** | Android 8.0+ 碎片时间刷题、单手答题卡 | 基于 Capacitor 7 构建，内置 `CapacitorHttp` **免代理直连大模型**，支持单题静默计时与交卷选岗 |
 
-### 第 1 步：在 GitHub 新建空仓库并推送本项目
-
-1. 登录 GitHub，点击右上角 **+** → **New repository**，仓库名可填如 `minkao-assistant`（公开仓库免费享有完整 Actions 与 Pages 额度，**不要勾选** Initialize with README）。
-2. 在本目录（`G:\.工作夹\.创业？\省考刷题平台`）打开 PowerShell，将下面命令里的 `<你的GitHub用户名>` 和 `<仓库名>` 替换后执行：
-
-```powershell
-git init -b main
-git add .
-git commit -m "init: 闽考小助手全端工程与自动打包配置"
-git remote add origin https://github.com/<你的GitHub用户名>/<仓库名>.git
-git push -u origin main
-```
-
-### 第 2 步：开启 GitHub Pages
-
-1. 进入仓库页面 → **Settings** → 左侧 **Pages**。
-2. 在 **Build and deployment → Source** 下拉框中，选择 **GitHub Actions**。
-
-### 第 3 步：一键触发云端出包
-
-1. 进入仓库 **Actions** 标签页，在左侧点击 **「构建并发布 EXE 与 APK」**。
-2. 点击右侧 **Run workflow**（默认版本 `v1.0.0`），等待约 6–10 分钟，GitHub Actions 会自动完成：
-   - 在 Windows 云端编译出 **NSIS 安装向导版 `.exe`** 与 **绿色免安装便携版 `.exe`**
-   - 在 Linux 云端生成并签名 **Android 安装包 `.apk`**
-   - 自动创建 **GitHub Release** 并计算 `SHA256SUMS.txt`
-   - 自动把 **直链下载中心** 与 **网页版** 部署上线
-
-### 你的永久分享链接
-
-构建完成后，即可直接把下面两个链接发给朋友或放进 B站 / 小红书 / 抖音简介：
-
-- **全端直链下载页（自动识别访客手机/电脑并拉取最新安装包）**：
-  `https://<你的GitHub用户名>.github.io/<仓库名>/download.html`
-- **免安装网页版 / PWA 立即刷题**：
-  `https://<你的GitHub用户名>.github.io/<仓库名>/`
+> 若你是通过分享链接访问下载中心（`download.html`），页面会自动识别你的设备并推荐对应安装包；不同端之间可通过「设置 → 导出/导入全量 JSON 备份」随时迁移做题进度与自导试卷。
 
 ---
 
-## 进阶可选配置：Android 固定发布签名证书
+## 二、核心功能一览
 
-> 首次不配置也能直接生成可安装的签名 APK；但若未来发新版本希望老用户**直接覆盖安装并保留本地刷题记录/错题本**，建议配置一次固定密钥库（Keystore）：
+### 1. 题库与界面分离 + 多格式自主导卷
+- **内置 2026 福建省考真题**：
+  - 《行政职业能力测验》回忆版：120 题 / 120 分钟 / 100 分制，含 3 篇资料分析材料、9 张高清配图，并标注 6 道争议题估分区间。
+  - 《申论》福建通用卷：4 篇给定材料 / 4 道大题 / 150 分钟，配套紧扣材料原词的 15 / 20 / 25 / 40 分制采分点清单。
+- **自由导入外部试卷**：支持标准 JSON 试卷包、行测/申论 TXT 与 Markdown 文本、PDF 复制文本（自动剥离重复页眉页脚与水印），以及单独粘贴文末答案块一键回填。
 
-1. 本地生成永久签名文件（仅生成一次，妥善保管文件与密码）：
-   ```powershell
-   keytool -genkeypair -v -keystore minkao-release.keystore -alias minkao -keyalg RSA -keysize 2048 -validity 10000
-   ```
-2. 转为 Base64：
-   ```powershell
-   [Convert]::ToBase64String([IO.File]::ReadAllBytes("minkao-release.keystore")) | Set-Clipboard
-   ```
-3. 打开 GitHub 仓库 → **Settings → Secrets and variables → Actions → New repository secret**，添加以下 4 项：
-   - `ANDROID_KEYSTORE_BASE64`：剪贴板中的 Base64 字符串
-   - `ANDROID_KEYSTORE_PASSWORD`：密钥库密码
-   - `ANDROID_KEY_ALIAS`：别名（如 `minkao`）
-   - `ANDROID_KEY_PASSWORD`：密钥密码
+### 2. 极简沉浸刷题与后台静默诊断
+- **克制干扰的刷题界面**：支持行测全卷/单模块练习与申论分题作答；顶栏计时器默认可隐藏，后台仍会静默记录每一题的真实作答耗时。
+- **交卷即出深度报告**：按福建行测六大模块（政治理论、常识判断、言语理解、数量关系、判断推理、资料分析）统计正确率、模块超时红线、高耗时错题与疑似蒙对题，不把冗余数据堆在答题过程中。
+
+### 3. 结合 2026 福建真实考情的选岗定位
+- **真实数据口径透明**：收录福建 **11 个考区**（省直、福州、厦门、泉州、漳州、莆田、龙岩、三明、南平、宁德、平潭）共 **882 个岗位**，明确区分：
+  - **33 个官方实测进面分岗位**（源自 2026 福建省考官方面试成绩公示与莆田综合执法官方成绩公示）
+  - **849 个职位表分层估算参考岗**（源自 2026 福建职位表 4,082 岗分层样本，诚实标注非官方实测）
+- **一眼看清自己在哪**：支持 **200 分制（行测+申论）** 与 **折算 100 分制** 双口径切换，按地市、学历、仅限应届、关键词快速筛选，给出冲/稳/保定位与直观的模块提分换算建议。
+
+### 4. 复盘与错题本
+- 自动记录历次模考走势（最近 15 次趋势图）与六模块历史能力分布。
+- 交卷错题自动沉淀到错题本，支持按模块筛选、标记已掌握，以及一键生成错题重刷虚拟套卷。
+
+### 5. BYOK（自带 API Key）申论 AI 批改
+- **完全自控密钥**：平台不设中心账号、不收集也不经手你的任何 API Key，密钥仅保存在你当前设备的本地存储中，导出备份时默认自动脱敏。
+- **多模型三协议适配**：支持 **DeepSeek 官方**、**硅基流动 SiliconFlow**、**通义千问 DashScope**、**Moonshot (Kimi)**、**OpenRouter**、**OpenAI**、**Google Gemini** 以及本地离线 **Ollama**。
+- **结构化阅卷反馈**：支持流式输出，按参考采分点逐条核对（命中 / 部分命中 / 未命中），给出档位定级、亮点、扣分改进建议与高分改写示范；网络离线时也可随时使用纯本地的「采分点关键词核分」。
+- **跨域说明**：Web 端推荐直接使用支持浏览器直连的 OpenRouter / Gemini，或按设置页内置的 30 行 Cloudflare Worker 模板配置中转；**Windows EXE 与 Android APK 端已内置原生直连请求，无需代理即可直连各主流服务商。**
 
 ---
 
-## 本地开发命令（在 `app/` 目录下）
+## 三、日常使用 4 步上手
 
-```powershell
-npm install            # 安装依赖
-npm test               # 运行核心引擎单测（28 项）
-npm run dev            # 本地开发预览
-npm run build          # 生成静态产物 app/dist/
-npm run tauri:build    # 本地构建 Tauri 2 Windows EXE（需已安装 Rust 与 VS C++ Build Tools）
-npm run cap:prepare    # 初始化/同步 Capacitor Android 工程到 app/android/
+1. **开始刷题**：进入顶栏「刷题」页，直接开始内置 2026 福建真题，或点击右上角「导入试卷」粘贴自己的题库文本 / JSON。
+2. **模拟交卷**：按自己习惯决定是否开启计时器显示；交卷后自动查看模块耗时、争议题区间与错题解析。
+3. **带分选岗**：在诊断报告中一键将模考分数带入「福建考情」页，结合目标地市与报考条件查看岗位分差与提分路径。
+4. **复盘与备份**：在「复盘」页集中消化错题；若需在电脑和手机间同步记录，前往「设置 → 导出全量 JSON 备份」，到另一台设备导入合并即可。
+
+---
+
+## 四、数据与隐私说明
+
+- 所有自导试卷、作答记录、单题耗时、错题本和 BYOK 配置均**只保存在你的本地设备**（IndexedDB / localStorage），无服务端数据库上传。
+- 考情页所有估算参考分均带有明确标记，仅作备考选岗参考，实际招录政策与分数线请以福建省公务员考试录用网当年公告为准。
+
+---
+
+## 五、项目目录概览
+
+```text
+省考刷题平台/
+├── .github/workflows/       # GitHub Actions 一键出包与 Pages 自动部署
+├── app/                     # Vite + React 前端、PWA、Tauri 2 与 Capacitor 7 工程
+│   ├── public/
+│   │   ├── data/            # 分离的真题 JSON 与福建考情数据（kaoqing.json）
+│   │   └── download.html    # 自动匹配最新 Release 的全端直链下载中心页
+│   ├── src/core/            # Schema 校验、多格式导卷解析、考情分析、BYOK 与本地存储
+│   ├── src/views/           # 刷题、复盘、福建考情、设置四大主视图
+│   ├── src-tauri/           # Tauri 2 桌面端配置（Rust + HTTP 插件 + 中文 NSIS）
+│   ├── scripts/             # Android 原生工程自动化初始化与签名脚本
+│   └── tests/               # 核心模块单元测试（28 项）
+├── docs/                    # 设计规范、BYOK 调研、跨端方案与数据 Schema 文档
+└── scripts/                 # 题库与福建考情数据构建/校验 Python 脚本
 ```
