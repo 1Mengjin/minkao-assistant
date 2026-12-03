@@ -1,0 +1,603 @@
+/* 沉浸刷题模式、答题卡、诊断报告、申论双栏与方格纸样式 */
+
+.practice-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
+}
+
+/* 极简沉浸顶栏：无杂乱统计，克制清晰 */
+.practice-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  height: 52px;
+  background: rgba(250, 249, 246, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.practice-header-inner {
+  max-width: 1200px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  overflow: hidden;
+}
+
+.practice-title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1;
+}
+
+.practice-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.practice-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.practice-progress-thin {
+  height: 2px;
+  background: var(--bg-muted);
+  width: 100%;
+}
+
+.practice-progress-thin-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--dur-base) var(--ease-out);
+}
+
+.timer-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.timer-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.timer-pill:active {
+  transform: scale(0.97);
+}
+
+/* 行测桌面双栏 */
+.xingce-body {
+  flex: 1;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) var(--space-10);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 296px;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.xingce-body.is-sheet-collapsed {
+  grid-template-columns: minmax(0, 820px);
+  justify-content: center;
+}
+
+/* 单题沉浸卡片 */
+.question-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-xs);
+  animation: fadeIn var(--dur-fast) var(--ease-out);
+}
+
+.question-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.question-num {
+  font-size: var(--text-sm);
+  font-weight: 650;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.question-material {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-5);
+  font-size: calc(var(--reading-size) - 1px);
+  line-height: 1.75;
+  color: var(--text-primary);
+  overflow-x: auto;
+}
+
+.question-material table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--space-2) 0;
+  font-size: var(--text-xs);
+}
+
+.question-material th,
+.question-material td {
+  border: 1px solid var(--border-default);
+  padding: 6px 8px;
+  text-align: center;
+}
+
+.question-material th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+
+.question-stem {
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+  color: var(--text-primary);
+  margin-bottom: var(--space-5);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.question-figure {
+  margin: var(--space-4) 0 var(--space-5);
+  padding: var(--space-3);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: flex;
+  justify-content: center;
+}
+
+.question-figure img {
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+/* 选项列表 */
+.option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.option-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 13px var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  font-size: var(--reading-size);
+  line-height: 1.6;
+  color: var(--text-primary);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.option-item:hover {
+  border-color: var(--accent-border);
+  background: var(--bg-canvas);
+}
+
+.option-item:active {
+  transform: scale(0.985);
+}
+
+.option-item.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.option-item.is-correct {
+  border-color: var(--status-success);
+  background: var(--status-success-bg);
+}
+
+.option-item.is-wrong {
+  border-color: var(--status-danger);
+  background: var(--status-danger-bg);
+}
+
+.option-key {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border-default);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-xs);
+  font-weight: 650;
+  color: var(--text-secondary);
+  margin-top: 1px;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.option-item.is-selected .option-key {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-inverse);
+}
+
+.option-item.is-correct .option-key {
+  background: var(--status-success);
+  border-color: var(--status-success);
+  color: var(--text-inverse);
+}
+
+.option-item.is-wrong .option-key {
+  background: var(--status-danger);
+  border-color: var(--status-danger);
+  color: var(--text-inverse);
+}
+
+.option-text {
+  flex: 1;
+  word-break: break-word;
+}
+
+.question-footer-nav {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* 右侧折叠式答题卡 */
+.sheet-sidebar {
+  position: sticky;
+  top: 72px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: var(--space-2);
+}
+
+.sheet-cell {
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  font-size: var(--text-xs);
+  font-weight: 550;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.sheet-cell:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sheet-cell:active {
+  transform: scale(0.94);
+}
+
+.sheet-cell.is-current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.sheet-cell.is-answered {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-inverse);
+}
+
+.sheet-cell.is-correct {
+  background: var(--status-success);
+  border-color: var(--status-success);
+  color: var(--text-inverse);
+}
+
+.sheet-cell.is-wrong {
+  background: var(--status-danger);
+  border-color: var(--status-danger);
+  color: var(--text-inverse);
+}
+
+.sheet-cell.is-flagged::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #D9822B;
+}
+
+/* 申论双栏模式 */
+.shenlun-layout {
+  flex: 1;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--space-5);
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.shenlun-pane {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 96px);
+  overflow: hidden;
+}
+
+.shenlun-pane-header {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  background: var(--bg-canvas);
+  flex-wrap: wrap;
+}
+
+.shenlun-pane-scroll {
+  padding: var(--space-5);
+  overflow-y: auto;
+  flex: 1;
+}
+
+.material-paragraph {
+  font-size: var(--reading-size);
+  line-height: 1.85;
+  text-indent: 2em;
+  margin-bottom: var(--space-3);
+  color: var(--text-primary);
+}
+
+.material-highlight {
+  background: var(--highlight-mark);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+/* 25 格/行 仿申论方格纸 */
+.grid-paper-wrap {
+  overflow-x: auto;
+  padding: var(--space-3);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.grid-paper {
+  display: grid;
+  grid-template-columns: repeat(25, minmax(22px, 1fr));
+  border-top: 1px solid rgba(31, 78, 95, 0.25);
+  border-left: 1px solid rgba(31, 78, 95, 0.25);
+  background: #FFFFFF;
+  min-width: 550px;
+}
+
+.grid-cell {
+  aspect-ratio: 1 / 1;
+  border-right: 1px solid rgba(31, 78, 95, 0.20);
+  border-bottom: 1px solid rgba(31, 78, 95, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  color: var(--text-primary);
+  position: relative;
+}
+
+.grid-cell-mark {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-family: var(--font-sans);
+  font-size: 8px;
+  color: var(--accent);
+  opacity: 0.7;
+  line-height: 1;
+}
+
+.shenlun-mobile-tabs {
+  display: none;
+}
+
+/* 诊断表格 */
+.data-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.data-table th,
+.data-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.data-table th {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-canvas);
+}
+
+.data-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* 手机端沉浸优化 */
+@media (max-width: 900px) {
+  .xingce-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-3) var(--space-3) 84px;
+    gap: var(--space-4);
+  }
+
+  .sheet-sidebar {
+    display: none;
+  }
+
+  .shenlun-layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-3) var(--space-3) var(--space-8);
+    gap: var(--space-3);
+  }
+
+  .shenlun-pane {
+    max-height: none;
+  }
+
+  .shenlun-mobile-tabs {
+    display: flex;
+    justify-content: center;
+    padding: var(--space-2) var(--space-3);
+    background: var(--bg-canvas);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .shenlun-pane.is-mobile-hidden {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .practice-header-inner {
+    padding: 0 var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .practice-actions {
+    gap: 6px;
+  }
+
+  .practice-title {
+    display: none;
+  }
+
+  .hide-on-mobile {
+    display: none;
+  }
+
+  .timer-pill {
+    padding: 0 8px;
+    min-width: 32px;
+  }
+
+  .question-card {
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+  }
+
+  .option-item {
+    padding: 12px var(--space-3);
+    min-height: 48px;
+  }
+
+  .mobile-practice-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-nav);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border-subtle);
+    padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .question-footer-nav {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .mobile-practice-bar {
+    display: none;
+  }
+}

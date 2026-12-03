@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+app/node_modules/
+
+# Build outputs
+app/dist/
+dist/
+
+# Tauri & Rust artifacts
+app/src-tauri/target/
+app/src-tauri/gen/
+
+# Capacitor generated native projects & signing keys
+app/android/
+app/ios/
+*.keystore
+*.jks
+
+# Python cache
+__pycache__/
+*.pyc
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

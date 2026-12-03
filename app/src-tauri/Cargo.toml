@@ -1,0 +1,25 @@
+[package]
+name = "minkao-assistant"
+version = "1.0.0"
+description = "闽考小助手 - 福建省考行测与申论沉浸刷题与考情分析桌面端"
+authors = ["MinKao Assistant"]
+edition = "2021"
+
+[lib]
+name = "minkao_assistant_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-http = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"

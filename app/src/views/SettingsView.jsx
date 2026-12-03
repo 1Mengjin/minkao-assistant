@@ -1,0 +1,563 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  CLOUDFLARE_WORKER_TEMPLATE,
+  PROVIDERS,
+  getProviderPreset,
+  isNativeRuntime,
+  testConnection,
+  validateByokConfig,
+} from '../core/byok.js';
+import { Modal, SegmentedTabs, downloadTextFile } from '../components/UI.jsx';
+import {
+  IconAlert,
+  IconCheck,
+  IconDownload,
+  IconEye,
+  IconEyeOff,
+  IconTrash,
+  IconUpload,
+} from '../components/Icons.jsx';
+
+const FUJIAN_CITIES = ['全部', '省直', '福州', '厦门', '泉州', '漳州', '莆田', '龙岩', '三明', '南平', '宁德', '平潭'];
+
+export function SettingsView({
+  settings,
+  storageBackend,
+  onUpdateSettings,
+  onClearApiKey,
+  onExportBackup,
+  onImportBackup,
+  onResetAllData,
+  onNotify,
+}) {
+  const byok = settings?.byok || {};
+  const ui = settings?.ui || {};
+
+  const [showKey, setShowKey] = useState(false);
+  const [testState, setTestState] = useState({ status: 'idle', latencyMs: 0, hint: '', errorType: null });
+  const [showWorkerCode, setShowWorkerCode] = useState(false);
+  const [includeKeyInExport, setIncludeKeyInExport] = useState(false);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [packageModalOpen, setPackageModalOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const backupInputRef = useRef(null);
+
+  const preset = useMemo(() => getProviderPreset(byok.providerId || 'deepseek'), [byok.providerId]);
+  const validation = useMemo(() => validateByokConfig(byok), [byok]);
+  const nativeClient = useMemo(() => isNativeRuntime(), []);
+
+  const handleProviderChange = (providerId) => {
+    const nextPreset = getProviderPreset(providerId);
+    setTestState({ status: 'idle', latencyMs: 0, hint: '', errorType: null });
+    onUpdateSettings({
+      byok: {
+        providerId,
+        model: nextPreset.defaultModel,
+        baseUrl: nextPreset.baseUrl,
+        proxyUrl: '',
+      },
+    });
+  };
+
+  const handleByokField = (field, value) => {
+    setTestState((prev) => (prev.status === 'idle' ? prev : { status: 'idle', latencyMs: 0, hint: '', errorType: null }));
+    onUpdateSettings({ byok: { [field]: value } });
+  };
+
+  const handleTestConnection = async () => {
+    if (testState.status === 'loading') return;
+    setTestState({ status: 'loading', latencyMs: 0, hint: '', errorType: null });
+    const res = await testConnection(byok);
+    if (res.ok) {
+      setTestState({
+        status: 'success',
+        latencyMs: res.latencyMs,
+        hint: `已连通 ${res.model}（耗时 ${res.latencyMs}ms）`,
+        errorType: null,
+      });
+      onNotify?.(`模型连接成功（${res.latencyMs}ms）`, 'success');
+    } else {
+      setTestState({
+        status: 'error',
+        latencyMs: res.latencyMs,
+        hint: res.hint || '连接失败，请检查配置',
+        errorType: res.errorType,
+      });
+    }
+  };
+
+  const handleExport = async () => {
+    const backup = await onExportBackup({ includeApiKey: includeKeyInExport });
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadTextFile(
+      `闽考小助手_数据备份_${stamp}.json`,
+      JSON.stringify(backup, null, 2),
+      'application/json;charset=utf-8'
+    );
+    onNotify?.(
+      includeKeyInExport
+        ? '已导出含密钥的完整备份，请妥善保管文件'
+        : '已导出全量备份（API Key 已默认脱敏）',
+      'success'
+    );
+  };
+
+  const handleImportFile = async (file) => {
+    if (!file) return;
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const res = await onImportBackup(text, { mode: 'merge' });
+      onNotify?.(
+        `已恢复备份：自导卷 ${res.counts.customPapers} 份、作答 ${res.counts.attempts} 条、错题 ${res.counts.wrongBook} 条`,
+        'success'
+      );
+    } catch (err) {
+      onNotify?.(err?.message || '备份文件导入失败', 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleCopyWorker = async () => {
+    try {
+      await navigator.clipboard.writeText(CLOUDFLARE_WORKER_TEMPLATE);
+      onNotify?.('已复制 30 行 Cloudflare Worker 中转代码', 'success');
+    } catch {
+      onNotify?.('复制失败，请手动全选下方代码', 'error');
+    }
+  };
+
+  return (
+    <div className="stack-lg">
+      <div className="page-header" style={{ marginBottom: 0 }}>
+        <div>
+          <h1 className="page-title">设置与扩展能力</h1>
+          <p className="page-subtitle">
+            自带 API Key（BYOK）申论 AI 批改配置、阅读刷题偏好、本地数据备份与跨端打包说明
+          </p>
+        </div>
+        <div className="row-wrap">
+          <a
+            href="./download.html"
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-secondary btn-sm"
+          >
+            <IconDownload size={14} />
+            客户端下载页
+          </a>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setPackageModalOpen(true)}
+          >
+            EXE / APK 打包说明
+          </button>
+        </div>
+      </div>
+
+      {/* 1. BYOK AI 批改配置 */}
+      <section className="card stack-md">
+        <div className="row-between" style={{ flexWrap: 'wrap' }}>
+          <div>
+            <h2 style={{ fontSize: 16, fontWeight: 620 }}>BYOK 申论 AI 批改配置</h2>
+            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+              纯本地直连或经由你的自建中转代理请求模型，平台不收集、不经手任何 API Key
+            </p>
+          </div>
+          <span className={`badge ${nativeClient || preset.corsBrowserDirect ? 'badge-success' : 'badge-warn'}`}>
+            {nativeClient
+              ? '原生客户端 · 免 CORS 直连'
+              : preset.corsBrowserDirect
+                ? '支持纯浏览器直连'
+                : 'Web端建议配代理/桌面版直连'}
+          </span>
+        </div>
+
+        <div className="grid-2">
+          <div className="field">
+            <label className="field-label" htmlFor="byok-provider">模型服务商</label>
+            <select
+              id="byok-provider"
+              className="select"
+              value={byok.providerId || 'deepseek'}
+              onChange={(e) => handleProviderChange(e.target.value)}
+            >
+              {PROVIDERS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <span className="field-hint">{preset.corsNote}</span>
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="byok-model">模型名称（Model）</label>
+            <input
+              id="byok-model"
+              className="input"
+              placeholder={preset.defaultModel || '例如：deepseek-chat'}
+              value={byok.model || ''}
+              onChange={(e) => handleByokField('model', e.target.value)}
+            />
+            {preset.models.length > 0 && (
+              <div className="row-wrap" style={{ marginTop: 2 }}>
+                {preset.models.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`chip ${byok.model === m ? 'is-active' : ''}`}
+                    style={{ height: 24, fontSize: 11.5 }}
+                    onClick={() => handleByokField('model', m)}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="grid-2">
+          <div className="field">
+            <div className="field-label">
+              <label htmlFor="byok-apikey">
+                API Key {preset.apiKeyRequired ? '' : '（当前服务商可选）'}
+              </label>
+              {byok.apiKey && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ height: 22, padding: '0 6px', color: 'var(--color-danger)' }}
+                  onClick={() => {
+                    onClearApiKey();
+                    setTestState({ status: 'idle', latencyMs: 0, hint: '', errorType: null });
+                  }}
+                >
+                  <IconTrash size={12} />
+                  一键清除密钥
+                </button>
+              )}
+            </div>
+            <div className="input-with-action">
+              <input
+                id="byok-apikey"
+                type={showKey ? 'text' : 'password'}
+                autoComplete="off"
+                className={`input ${
+                  validation.errors.some((e) => e.includes('API Key')) ? 'is-error' : ''
+                }`}
+                placeholder={preset.apiKeyRequired ? '粘贴你的 API Key（如 sk-...）' : '本地 Ollama 可留空'}
+                value={byok.apiKey || ''}
+                onChange={(e) => handleByokField('apiKey', e.target.value)}
+              />
+              <button
+                type="button"
+                className="input-action-btn"
+                aria-label={showKey ? '隐藏密钥' : '显示密钥'}
+                onClick={() => setShowKey((v) => !v)}
+              >
+                {showKey ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+              </button>
+            </div>
+            <span className="field-hint">
+              密钥仅保存在当前浏览器本地存储，请勿在公共电脑留存，导出备份时默认自动脱敏。
+            </span>
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="byok-baseurl">
+              自定义接口 / 代理地址（Base URL）
+            </label>
+            <input
+              id="byok-baseurl"
+              className={`input ${
+                validation.errors.some((e) => e.includes('接口地址')) ? 'is-error' : ''
+              }`}
+              placeholder={preset.baseUrl || 'https://your-worker.workers.dev/proxy/https://api.deepseek.com/v1'}
+              value={byok.proxyUrl || byok.baseUrl || ''}
+              onChange={(e) => {
+                onUpdateSettings({ byok: { baseUrl: e.target.value, proxyUrl: '' } });
+              }}
+            />
+            <span className="field-hint">
+              若遇浏览器 CORS 拦截，可填入自建 Cloudflare Worker 或 One-API 地址。
+            </span>
+          </div>
+        </div>
+
+        {/* 实时校验错误或提示 */}
+        {validation.errors.length > 0 && (
+          <div style={{ fontSize: 12.5, color: 'var(--color-danger)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <IconAlert size={14} />
+            <span>{validation.errors[0]}</span>
+          </div>
+        )}
+
+        {/* 测试连接按钮内态切换 + Worker 代码展开 */}
+        <div className="row-between" style={{ flexWrap: 'wrap', paddingTop: 4 }}>
+          <div className="row-wrap">
+            <button
+              type="button"
+              className={`btn ${
+                testState.status === 'success'
+                  ? 'btn-success-soft'
+                  : testState.status === 'error'
+                    ? 'btn-danger'
+                    : 'btn-primary'
+              }`}
+              style={{ minWidth: 156 }}
+              disabled={!validation.valid || testState.status === 'loading'}
+              aria-busy={testState.status === 'loading'}
+              onClick={handleTestConnection}
+            >
+              {testState.status === 'loading' && (
+                <>
+                  <span className="spinner" />
+                  正在检测…
+                </>
+              )}
+              {testState.status === 'success' && (
+                <>
+                  <IconCheck size={15} />
+                  连接成功 {testState.latencyMs}ms
+                </>
+              )}
+              {testState.status === 'error' && (
+                <>
+                  <IconAlert size={15} />
+                  测试失败 · 重试
+                </>
+              )}
+              {testState.status === 'idle' && '测试连接'}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowWorkerCode((v) => !v)}
+            >
+              {showWorkerCode ? '收起 CORS 代理模板' : '查看 30 行 Cloudflare Worker 代理代码'}
+            </button>
+          </div>
+        </div>
+
+        {testState.status === 'error' && testState.hint && (
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 8,
+              background: 'var(--color-danger-soft)',
+              border: '1px solid var(--color-danger-border)',
+              color: 'var(--color-danger)',
+              fontSize: 12.5,
+              lineHeight: 1.6,
+            }}
+          >
+            <strong>排查建议（{testState.errorType}）：</strong>
+            {testState.hint}
+          </div>
+        )}
+
+        {showWorkerCode && (
+          <div className="card-subtle stack-sm">
+            <div className="row-between">
+              <strong style={{ fontSize: 13 }}>Cloudflare Worker 白名单中转模板（免费额度可用）</strong>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={handleCopyWorker}>
+                复制代码
+              </button>
+            </div>
+            <pre
+              style={{
+                margin: 0,
+                padding: 12,
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 8,
+                fontSize: 11.5,
+                fontFamily: 'var(--font-mono)',
+                overflowX: 'auto',
+                lineHeight: 1.55,
+              }}
+            >
+              {CLOUDFLARE_WORKER_TEMPLATE}
+            </pre>
+          </div>
+        )}
+      </section>
+
+      {/* 2. 阅读与刷题偏好 */}
+      <section className="card stack-md">
+        <h2 style={{ fontSize: 16, fontWeight: 620 }}>阅读与刷题偏好</h2>
+        <div className="grid-3">
+          <div className="field">
+            <span className="field-label">题目与材料字号</span>
+            <SegmentedTabs
+              ariaLabel="选择全局阅读字号"
+              value={ui.fontSize || 'md'}
+              onChange={(v) => onUpdateSettings({ ui: { fontSize: v } })}
+              options={[
+                { value: 'sm', label: '紧凑' },
+                { value: 'md', label: '标准' },
+                { value: 'lg', label: '大字' },
+              ]}
+            />
+          </div>
+
+          <div className="field">
+            <span className="field-label">刷题顶栏计时器</span>
+            <SegmentedTabs
+              ariaLabel="选择计时器默认显隐"
+              value={ui.showTimer ? 'show' : 'hide'}
+              onChange={(v) => onUpdateSettings({ ui: { showTimer: v === 'show' } })}
+              options={[
+                { value: 'hide', label: '默认隐藏' },
+                { value: 'show', label: '默认显示' },
+              ]}
+            />
+            <span className="field-hint">隐藏后仍会在后台静默记录单题耗时</span>
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="pref-city">默认目标地市</label>
+            <select
+              id="pref-city"
+              className="select"
+              value={ui.targetCity || '全部'}
+              onChange={(e) => onUpdateSettings({ ui: { targetCity: e.target.value } })}
+            >
+              {FUJIAN_CITIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. 数据主权与全量备份 */}
+      <section className="card stack-md">
+        <div className="row-between">
+          <div>
+            <h2 style={{ fontSize: 16, fontWeight: 620 }}>本地数据与全量备份</h2>
+            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+              你的自导试卷、历次作答、错题本与偏好均保存在本地（存储引擎：{storageBackend}）
+            </p>
+          </div>
+        </div>
+
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 13,
+            color: 'var(--text-secondary)',
+            cursor: 'pointer',
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={includeKeyInExport}
+            onChange={(e) => setIncludeKeyInExport(e.target.checked)}
+          />
+          导出备份时包含 API Key 明文（默认关闭以防误泄露）
+        </label>
+
+        <div className="row-wrap">
+          <button type="button" className="btn btn-secondary" onClick={handleExport}>
+            <IconDownload size={15} />
+            导出全量 JSON 备份
+          </button>
+
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept=".json"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              handleImportFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={importing}
+            onClick={() => backupInputRef.current?.click()}
+          >
+            {importing ? <span className="spinner" /> : <IconUpload size={15} />}
+            导入恢复备份
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => setResetModalOpen(true)}
+          >
+            <IconTrash size={15} />
+            重置全部本地数据
+          </button>
+        </div>
+      </section>
+
+      {/* 重置确认弹窗 */}
+      <Modal
+        open={resetModalOpen}
+        onClose={() => setResetModalOpen(false)}
+        title="确认重置全部本地数据？"
+        footer={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => setResetModalOpen(false)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={async () => {
+                await onResetAllData();
+                setResetModalOpen(false);
+              }}
+            >
+              确认清空
+            </button>
+          </>
+        }
+      >
+        <p style={{ fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.7 }}>
+          此操作将清空所有自导试卷、历次交卷记录、自动错题本及 BYOK 设置（内置 2026 福建真题与考情库不受影响）。建议先点击「导出全量 JSON 备份」。
+        </p>
+      </Modal>
+
+      {/* EXE / APK 跨端打包说明弹窗 */}
+      <Modal
+        open={packageModalOpen}
+        onClose={() => setPackageModalOpen(false)}
+        title="跨端打包指南（Web / PWA / EXE / APK）"
+        subtitle="基于同一套 app/dist 静态构建产物，完整命令与配置详见 docs/03_跨端打包方案_Web_PWA_EXE_APK.md"
+      >
+        <div className="stack-md" style={{ fontSize: 13.5, lineHeight: 1.7 }}>
+          <div className="card-subtle">
+            <strong>1. PWA 手机/电脑直接安装（零打包，立即可用）</strong>
+            <p style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
+              已配置 <code>manifest.json</code> 与离线缓存 <code>sw.js</code>。部署到任意 HTTPS 静态托管后，在手机 Safari/Chrome 点击「添加到主屏幕」即可像原生 App 一样全屏离线刷题。
+            </p>
+          </div>
+          <div className="card-subtle">
+            <strong>2. Windows 轻量桌面版 EXE（已配置 Tauri 2，安装包约 5–10MB）</strong>
+            <p style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
+              工程位于 <code>app/src-tauri/</code>，已集成 <code>@tauri-apps/plugin-http</code> 与中文 NSIS 安装向导，彻底绕开浏览器 CORS 限制，直连 DeepSeek、硅基流动、通义千问官方 API。
+            </p>
+          </div>
+          <div className="card-subtle">
+            <strong>3. Android 安装包 APK（已配置 Capacitor 7 + 云端自动打包）</strong>
+            <p style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
+              运行 <code>npm run cap:prepare</code> 或触发 GitHub Actions 一键云端工作流，即可自动生成并签名 Android APK（已启用 <code>CapacitorHttp</code> 免代理直连模型接口），同时发布至直链下载页 <code>download.html</code>。
+            </p>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

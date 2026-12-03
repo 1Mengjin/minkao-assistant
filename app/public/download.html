@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#FAF9F6" />
+    <meta name="minkao-repo" content="" />
+    <meta
+      name="description"
+      content="闽考小助手全端下载中心：一键下载 Windows 桌面版（EXE）、Android 手机版（APK），或免安装直接使用网页/PWA 版。"
+    />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <title>下载中心 · 闽考小助手</title>
+    <style>
+      :root {
+        --bg-canvas: #faf9f6;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f3f1ec;
+        --text-primary: #181a1f;
+        --text-secondary: #525866;
+        --text-tertiary: #7e8492;
+        --border-subtle: rgba(24, 26, 31, 0.08);
+        --border-default: rgba(24, 26, 31, 0.12);
+        --border-strong: rgba(24, 26, 31, 0.22);
+        --primary: #1f4e5f;
+        --primary-hover: #183e4c;
+        --primary-active: #122f3a;
+        --primary-soft: rgba(31, 78, 95, 0.08);
+        --primary-border: rgba(31, 78, 95, 0.28);
+        --success: #2a6b52;
+        --success-soft: rgba(42, 107, 82, 0.09);
+        --success-border: rgba(42, 107, 82, 0.26);
+        --warning: #9a5f16;
+        --warning-soft: rgba(154, 95, 22, 0.09);
+        --warning-border: rgba(154, 95, 22, 0.26);
+        --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.6;
+        overflow-x: clip;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button {
+        font-family: inherit;
+      }
+
+      .topbar {
+        border-bottom: 1px solid var(--border-subtle);
+        background: rgba(250, 249, 246, 0.88);
+        backdrop-filter: blur(12px);
+        position: sticky;
+        top: 0;
+        z-index: 20;
+      }
+
+      .topbar-inner {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 12px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 640;
+        font-size: 15px;
+        letter-spacing: -0.01em;
+      }
+
+      .brand img {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        display: block;
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      @media (max-width: 560px) {
+        .topbar-inner {
+          padding: 10px 14px;
+          flex-wrap: wrap;
+        }
+        .topbar-actions .btn-sm {
+          height: 30px;
+          padding: 0 10px;
+          font-size: 12px;
+        }
+      }
+
+      .container {
+        width: 100%;
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 40px 20px 64px;
+      }
+
+      .hero,
+      .card,
+      .status-banner,
+      .notes-panel {
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .hero {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-bottom: 28px;
+      }
+
+      .version-pill {
+        display: inline-flex;
+        align-items: flex-start;
+        gap: 8px;
+        align-self: flex-start;
+        max-width: 100%;
+        padding: 6px 12px;
+        border-radius: 14px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-default);
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        line-height: 1.45;
+      }
+
+      .version-pill > span:last-child {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        margin-top: 5px;
+        border-radius: 50%;
+        background: var(--success);
+        flex-shrink: 0;
+      }
+
+      .dot.is-muted {
+        background: var(--text-tertiary);
+      }
+
+      .hero h1 {
+        margin: 0;
+        font-size: clamp(26px, 4vw, 34px);
+        font-weight: 680;
+        letter-spacing: -0.02em;
+        line-height: 1.25;
+      }
+
+      .hero p {
+        margin: 0;
+        max-width: 660px;
+        color: var(--text-secondary);
+        font-size: 15px;
+      }
+
+      .hero-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        margin-top: 4px;
+        font-size: 13px;
+        color: var(--text-tertiary);
+      }
+
+      .status-banner {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 16px;
+        margin-bottom: 24px;
+        border-radius: 12px;
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-default);
+        font-size: 13.5px;
+        color: var(--text-secondary);
+      }
+
+      .status-banner.is-visible {
+        display: flex;
+      }
+
+      .status-banner.is-warn {
+        background: var(--warning-soft);
+        border-color: var(--warning-border);
+        color: var(--warning);
+      }
+
+      .cards-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      @media (max-width: 860px) {
+        .cards-grid {
+          grid-template-columns: 1fr;
+        }
+        .container {
+          padding: 24px 16px 48px;
+        }
+      }
+
+      .card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-default);
+        border-radius: 16px;
+        padding: 22px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 18px;
+        transition: border-color 180ms var(--ease), transform 180ms var(--ease);
+      }
+
+      .card:hover {
+        border-color: var(--border-strong);
+      }
+
+      .card.is-recommended {
+        border-color: var(--primary-border);
+        box-shadow: 0 1px 0 rgba(31, 78, 95, 0.06);
+      }
+
+      .card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .platform-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--primary);
+        flex-shrink: 0;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 560;
+        border: 1px solid var(--border-default);
+        background: var(--bg-subtle);
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+
+      .badge-primary {
+        background: var(--primary-soft);
+        border-color: var(--primary-border);
+        color: var(--primary);
+      }
+
+      .badge-success {
+        background: var(--success-soft);
+        border-color: var(--success-border);
+        color: var(--success);
+      }
+
+      .card-title {
+        margin: 12px 0 4px;
+        font-size: 18px;
+        font-weight: 640;
+        letter-spacing: -0.01em;
+      }
+
+      .card-desc {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--text-secondary);
+        line-height: 1.65;
+      }
+
+      .feature-list {
+        margin: 14px 0 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+
+      .feature-list li {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .feature-list li::before {
+        content: "";
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--primary);
+        opacity: 0.65;
+        flex-shrink: 0;
+      }
+
+      .card-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-top: 4px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 10px;
+        font-size: 13.5px;
+        font-weight: 560;
+        border: 1px solid transparent;
+        cursor: pointer;
+        text-decoration: none;
+        transition:
+          background-color 160ms var(--ease),
+          border-color 160ms var(--ease),
+          color 160ms var(--ease),
+          transform 140ms var(--ease),
+          opacity 160ms var(--ease);
+      }
+
+      .btn:active:not(:disabled):not([aria-disabled="true"]) {
+        transform: scale(0.97);
+      }
+
+      .btn:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+
+      .btn-sm {
+        height: 32px;
+        padding: 0 12px;
+        font-size: 12.5px;
+        border-radius: 8px;
+      }
+
+      .btn-primary {
+        background: var(--primary);
+        color: #faf9f6;
+      }
+
+      .btn-primary:hover:not([aria-disabled="true"]) {
+        background: var(--primary-hover);
+      }
+
+      .btn-secondary {
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        border-color: var(--border-default);
+      }
+
+      .btn-secondary:hover:not([aria-disabled="true"]) {
+        background: var(--bg-subtle);
+        border-color: var(--border-strong);
+      }
+
+      .btn-ghost {
+        background: transparent;
+        color: var(--text-secondary);
+        border-color: transparent;
+      }
+
+      .btn-ghost:hover {
+        background: var(--bg-subtle);
+        color: var(--text-primary);
+      }
+
+      .btn[aria-disabled="true"],
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+        pointer-events: none;
+      }
+
+      .asset-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--text-tertiary);
+        font-family: var(--font-mono);
+      }
+
+      .skeleton {
+        height: 40px;
+        border-radius: 10px;
+        background: linear-gradient(90deg, var(--bg-subtle) 25%, #e8e5dc 50%, var(--bg-subtle) 75%);
+        background-size: 200% 100%;
+        animation: shimmer 1.3s infinite linear;
+      }
+
+      @keyframes shimmer {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+      }
+
+      .notes-panel {
+        margin-top: 24px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-default);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+
+      .notes-panel summary {
+        padding: 14px 18px;
+        cursor: pointer;
+        font-size: 13.5px;
+        font-weight: 560;
+        color: var(--text-primary);
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .notes-panel summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .notes-body {
+        padding: 0 18px 18px;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 13px;
+        color: var(--text-secondary);
+        white-space: pre-wrap;
+        line-height: 1.7;
+      }
+
+      .footer {
+        margin-top: 32px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 12.5px;
+        color: var(--text-tertiary);
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="./">
+          <img src="./icon.svg" alt="闽考小助手图标" />
+          <span>闽考小助手</span>
+        </a>
+        <div class="topbar-actions">
+          <button type="button" id="copy-link-btn" class="btn btn-secondary btn-sm">
+            复制链接
+          </button>
+          <a class="btn btn-primary btn-sm" href="./">直接打开网页版</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <div class="version-pill" id="version-pill">
+          <span class="dot is-muted" id="status-dot"></span>
+          <span id="version-label">正在检查最新版本…</span>
+        </div>
+        <h1>选择适合你设备的客户端</h1>
+        <p>
+          同一套内核，题库与界面分离、支持多格式自主导卷、2026 福建考情分差定位与 BYOK 申论 AI 批改。桌面 EXE 与安卓 APK 原生客户端已内置直连引擎，免配置代理即可调用 DeepSeek 等大模型。
+        </p>
+        <div class="hero-meta" id="hero-meta">
+          <span id="detected-device">当前设备识别中…</span>
+          <span>·</span>
+          <a id="all-releases-link" href="https://github.com" target="_blank" rel="noreferrer" style="text-decoration: underline;">
+            查看全部历史版本（GitHub Releases）
+          </a>
+        </div>
+      </section>
+
+      <div class="status-banner" id="status-banner" role="status">
+        <span id="status-banner-text"></span>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="retry-btn" class="btn btn-secondary btn-sm" style="display: none;">
+            重新获取版本
+          </button>
+          <a id="banner-release-link" href="./" target="_blank" rel="noreferrer" class="btn btn-secondary btn-sm" style="display: none;">
+            前往 Releases 页面
+          </a>
+        </div>
+      </div>
+
+      <section class="cards-grid" aria-label="客户端下载选项">
+        <!-- Card 1: Windows EXE -->
+        <article class="card" id="card-windows">
+          <div>
+            <div class="card-head">
+              <div class="platform-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="12" rx="2" />
+                  <path d="M8 20h8M12 16v4" />
+                </svg>
+              </div>
+              <span class="badge" id="badge-windows">Windows 10/11 (x64)</span>
+            </div>
+            <h2 class="card-title">Windows 桌面端 (.exe)</h2>
+            <p class="card-desc">
+              基于 Tauri 2 构建，安装包轻量（约 5–10MB），适合长时间伏案模考与申论打字批改。
+            </p>
+            <ul class="feature-list">
+              <li>内置原生 HTTP 请求，BYOK 直连 DeepSeek / 通义千问免跨域代理</li>
+              <li>提供向导安装版（带桌面快捷方式）与免安装绿色便携版</li>
+              <li>全部试卷与错题数据本地存储，离线随时刷题</li>
+            </ul>
+          </div>
+          <div class="card-actions" id="actions-windows">
+            <div class="skeleton"></div>
+          </div>
+        </article>
+
+        <!-- Card 2: Android APK -->
+        <article class="card" id="card-android">
+          <div>
+            <div class="card-head">
+              <div class="platform-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                  <path d="M11 18h2" />
+                </svg>
+              </div>
+              <span class="badge" id="badge-android">Android 8.0+</span>
+            </div>
+            <h2 class="card-title">Android 手机端 (.apk)</h2>
+            <p class="card-desc">
+              基于 Capacitor 原生容器，单手沉浸刷题排版，碎片时间随手练行测与复盘错题本。
+            </p>
+            <ul class="feature-list">
+              <li>开启原生 CapacitorHttp，手机端同样免 CORS 直连 AI 批改</li>
+              <li>底部悬浮答题卡、单题静默计时，交卷即出福建选岗定位</li>
+              <li>支持微信/浏览器直接下载安装，若提示风险选「继续安装」即可</li>
+            </ul>
+          </div>
+          <div class="card-actions" id="actions-android">
+            <div class="skeleton"></div>
+          </div>
+        </article>
+
+        <!-- Card 3: Web / PWA -->
+        <article class="card" id="card-web">
+          <div>
+            <div class="card-head">
+              <div class="platform-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+                </svg>
+              </div>
+              <span class="badge" id="badge-web">全平台零安装</span>
+            </div>
+            <h2 class="card-title">网页版 / PWA（iOS · Mac）</h2>
+            <p class="card-desc">
+              无需下载安装包，打开即刷。支持 PWA「添加到主屏幕」作为全屏离线应用使用。
+            </p>
+            <ul class="feature-list">
+              <li>iPhone / iPad（Safari 分享 → 添加到主屏幕）和 macOS 首选</li>
+              <li>可通过「设置 → 导入/导出全量 JSON 备份」与 EXE/APK 无缝迁移进度</li>
+              <li>支持 Google Gemini / OpenRouter 纯浏览器直连或配 Worker 代理</li>
+            </ul>
+          </div>
+          <div class="card-actions">
+            <a href="./" class="btn btn-secondary">立即打开网页版刷题</a>
+            <div class="asset-meta">
+              <span>HTTPS 静态托管</span>
+              <span>离线缓存就绪</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <details class="notes-panel" id="notes-panel" hidden>
+        <summary>
+          <span id="notes-title">版本更新说明与安装提示</span>
+          <span style="font-size: 12px; color: var(--text-tertiary);">点击展开</span>
+        </summary>
+        <div class="notes-body" id="notes-body"></div>
+      </details>
+
+      <footer class="footer">
+        <span>闽考小助手 · 开源轻量福建省考备考工具（数据纯本地保存）</span>
+        <span>如遇 Windows SmartScreen「未知发布者」提示，点「更多信息 → 仍要运行」即可</span>
+      </footer>
+    </main>
+
+    <script>
+      (function () {
+        const $ = (id) => document.getElementById(id);
+
+        function detectPlatform() {
+          const ua = navigator.userAgent || '';
+          if (/Android/i.test(ua)) return 'android';
+          if (/Windows|Win32|Win64/i.test(ua)) return 'windows';
+          if (/iPhone|iPad|iPod|Macintosh/i.test(ua)) return 'apple';
+          return 'other';
+        }
+
+        function highlightPlatform(platform) {
+          const labelMap = {
+            windows: 'Windows 电脑（推荐下载 EXE 安装包）',
+            android: 'Android 手机（推荐下载 APK 安装包）',
+            apple: 'Apple 设备（推荐直接打开网页版 / 添加到主屏幕）',
+            other: '桌面/移动浏览器（全平台可用）',
+          };
+          $('detected-device').textContent = '当前设备：' + (labelMap[platform] || labelMap.other);
+
+          const cardId = platform === 'windows' ? 'card-windows' : platform === 'android' ? 'card-android' : 'card-web';
+          const badgeId = platform === 'windows' ? 'badge-windows' : platform === 'android' ? 'badge-android' : 'badge-web';
+          const card = $(cardId);
+          const badge = $(badgeId);
+          if (card) card.classList.add('is-recommended');
+          if (badge) {
+            badge.classList.add('badge-primary');
+            badge.textContent = '推荐当前设备';
+          }
+        }
+
+        function resolveRepoSlug() {
+          const params = new URLSearchParams(window.location.search);
+          const queryRepo = (params.get('repo') || '').trim();
+          if (/^[^/]+\/[^/]+$/.test(queryRepo)) return queryRepo;
+
+          const metaRepo = (document.querySelector('meta[name="minkao-repo"]')?.getAttribute('content') || '').trim();
+          if (/^[^/]+\/[^/]+$/.test(metaRepo)) return metaRepo;
+
+          const host = window.location.hostname;
+          if (host.endsWith('.github.io')) {
+            const owner = host.slice(0, -'.github.io'.length);
+            const seg = window.location.pathname.split('/').filter(Boolean)[0];
+            if (owner && seg && seg !== 'download.html') {
+              return owner + '/' + seg;
+            }
+          }
+          return '';
+        }
+
+        function formatBytes(bytes) {
+          if (!bytes || !Number.isFinite(bytes)) return '';
+          const mb = bytes / (1024 * 1024);
+          return mb >= 1 ? mb.toFixed(1) + ' MB' : Math.round(bytes / 1024) + ' KB';
+        }
+
+        function formatDate(iso) {
+          if (!iso) return '';
+          const d = new Date(iso);
+          if (Number.isNaN(d.getTime())) return '';
+          return d.toISOString().slice(0, 10);
+        }
+
+        function showBanner(text, { warn = false, showRetry = false, releasesUrl = '' } = {}) {
+          const banner = $('status-banner');
+          $('status-banner-text').textContent = text;
+          banner.classList.toggle('is-warn', warn);
+          banner.classList.add('is-visible');
+          $('retry-btn').style.display = showRetry ? 'inline-flex' : 'none';
+          const link = $('banner-release-link');
+          if (releasesUrl) {
+            link.href = releasesUrl;
+            link.style.display = 'inline-flex';
+          } else {
+            link.style.display = 'none';
+          }
+        }
+
+        function renderEmptyActions(releasesUrl) {
+          const winHref = releasesUrl || './';
+          const andHref = releasesUrl || './';
+          const disabledAttr = releasesUrl ? '' : 'aria-disabled="true"';
+
+          $('actions-windows').innerHTML = `
+            <a class="btn btn-secondary" href="${winHref}" target="_blank" rel="noreferrer" ${disabledAttr}>
+              前往 Releases 查看安装包
+            </a>
+            <div class="asset-meta"><span>尚未检测到已发布的 EXE 资产</span><span>x64 NSIS</span></div>
+          `;
+          $('actions-android').innerHTML = `
+            <a class="btn btn-secondary" href="${andHref}" target="_blank" rel="noreferrer" ${disabledAttr}>
+              前往 Releases 查看 APK
+            </a>
+            <div class="asset-meta"><span>尚未检测到已发布的 APK 资产</span><span>Release Signed</span></div>
+          `;
+        }
+
+        function renderRelease(release, repoSlug) {
+          const assets = Array.isArray(release.assets) ? release.assets : [];
+          const setupExe = assets.find((a) => /-setup\.exe$/i.test(a.name)) || assets.find((a) => /\.exe$/i.test(a.name) && !/portable/i.test(a.name));
+          const portableExe = assets.find((a) => /portable.*\.exe$/i.test(a.name));
+          const apk = assets.find((a) => /\.apk$/i.test(a.name));
+
+          const ver = release.tag_name || release.name || 'Latest';
+          const pubDate = formatDate(release.published_at);
+          $('status-dot').classList.remove('is-muted');
+          $('version-label').textContent = pubDate ? `最新版本 ${ver} · 更新于 ${pubDate}` : `最新版本 ${ver}`;
+          $('status-banner').classList.remove('is-visible');
+
+          const releasePageUrl = release.html_url || `https://github.com/${repoSlug}/releases/latest`;
+          $('all-releases-link').href = `https://github.com/${repoSlug}/releases`;
+
+          // Windows actions
+          if (setupExe || portableExe) {
+            const primaryAsset = setupExe || portableExe;
+            let html = `
+              <a class="btn btn-primary" href="${primaryAsset.browser_download_url}">
+                下载 Windows 安装版（${formatBytes(primaryAsset.size) || '.exe'}）
+              </a>
+            `;
+            if (setupExe && portableExe) {
+              html += `
+                <a class="btn btn-secondary btn-sm" href="${portableExe.browser_download_url}">
+                  下载绿色免安装便携版（${formatBytes(portableExe.size)}）
+                </a>
+              `;
+            }
+            html += `
+              <div class="asset-meta">
+                <span>${primaryAsset.name}</span>
+                <span>${primaryAsset.download_count != null ? primaryAsset.download_count + ' 次下载' : ver}</span>
+              </div>
+            `;
+            $('actions-windows').innerHTML = html;
+          } else {
+            $('actions-windows').innerHTML = `
+              <a class="btn btn-secondary" href="${releasePageUrl}" target="_blank" rel="noreferrer">前往 Releases 查看 Windows 包</a>
+              <div class="asset-meta"><span>本版本暂无 EXE 资产</span><span>${ver}</span></div>
+            `;
+          }
+
+          // Android actions
+          if (apk) {
+            $('actions-android').innerHTML = `
+              <a class="btn btn-primary" href="${apk.browser_download_url}">
+                下载 Android 安装包（${formatBytes(apk.size) || '.apk'}）
+              </a>
+              <div class="asset-meta">
+                <span>${apk.name}</span>
+                <span>${apk.download_count != null ? apk.download_count + ' 次下载' : ver}</span>
+              </div>
+            `;
+          } else {
+            $('actions-android').innerHTML = `
+              <a class="btn btn-secondary" href="${releasePageUrl}" target="_blank" rel="noreferrer">前往 Releases 查看 Android 包</a>
+              <div class="asset-meta"><span>本版本暂无 APK 资产</span><span>${ver}</span></div>
+            `;
+          }
+
+          if (release.body && release.body.trim()) {
+            $('notes-panel').hidden = false;
+            $('notes-title').textContent = `${ver} 更新说明与文件校验`;
+            $('notes-body').textContent = release.body.trim();
+          }
+        }
+
+        async function loadLatestRelease(repoSlug, bypassCache) {
+          if (!repoSlug) {
+            $('version-label').textContent = '本地预览模式（部署到 GitHub Pages 后自动关联最新安装包）';
+            $('all-releases-link').removeAttribute('href');
+            $('all-releases-link').style.pointerEvents = 'none';
+            showBanner(
+              '当前处于本地或未绑定仓库地址的预览环境；推送至 GitHub 并执行一次云端构建工作流后，此处会自动加载 EXE 与 APK 下载直链。你现在也可以直接点击「网页版」立即使用，或在 URL 后附加 ?repo=用户名/仓库名 进行预览。',
+              { warn: false }
+            );
+            renderEmptyActions('');
+            return;
+          }
+
+          const releasesUrl = `https://github.com/${repoSlug}/releases`;
+          $('all-releases-link').href = releasesUrl;
+
+          const cacheKey = `minkao_release_cache_${repoSlug}`;
+          if (!bypassCache) {
+            try {
+              const cached = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
+              if (cached && Date.now() - cached.ts < 10 * 60 * 1000 && cached.data) {
+                renderRelease(cached.data, repoSlug);
+                return;
+              }
+            } catch {
+              // ignore storage errors
+            }
+          }
+
+          $('version-label').textContent = '正在获取最新发布版本…';
+          try {
+            const resp = await fetch(`https://api.github.com/repos/${repoSlug}/releases/latest`, {
+              headers: { Accept: 'application/vnd.github+json' },
+            });
+            if (resp.status === 404) {
+              $('version-label').textContent = '尚未发布首个安装包版本';
+              showBanner(
+                `仓库 ${repoSlug} 暂未发布 Release。请前往 GitHub Actions 运行一次「构建并发布 EXE 与 APK」工作流即可生成下载直链。`,
+                { warn: true, showRetry: true, releasesUrl }
+              );
+              renderEmptyActions(releasesUrl);
+              return;
+            }
+            if (!resp.ok) {
+              throw new Error(`HTTP ${resp.status}`);
+            }
+            const data = await resp.json();
+            try {
+              sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data }));
+            } catch {
+              // ignore quota errors
+            }
+            renderRelease(data, repoSlug);
+          } catch (err) {
+            $('version-label').textContent = '版本信息获取受限';
+            showBanner(
+              '暂时无法访问 GitHub Releases API（可能是网络限制或请求过于频繁），你可以直接点击右侧按钮前往 Releases 页面下载，或直接使用网页版。',
+              { warn: true, showRetry: true, releasesUrl }
+            );
+            renderEmptyActions(releasesUrl);
+          }
+        }
+
+        const platform = detectPlatform();
+        highlightPlatform(platform);
+
+        const repoSlug = resolveRepoSlug();
+        loadLatestRelease(repoSlug, false);
+
+        $('retry-btn').addEventListener('click', () => loadLatestRelease(repoSlug, true));
+
+        const copyBtn = $('copy-link-btn');
+        copyBtn.textContent = '复制链接';
+        copyBtn.addEventListener('click', async () => {
+          const orig = '复制链接';
+          try {
+            await navigator.clipboard.writeText(window.location.href);
+            copyBtn.textContent = '已复制 ✓';
+          } catch {
+            copyBtn.textContent = '请复制地址栏';
+          }
+          setTimeout(() => {
+            copyBtn.textContent = orig;
+          }, 2200);
+        });
+      })();
+    </script>
+  </body>
+</html>

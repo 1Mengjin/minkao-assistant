@@ -1,0 +1,143 @@
+/* 闽考小助手 Design Tokens — 严格遵循 docs/01_产品与交互设计规范.md */
+
+:root {
+  /* 1. 中性色阶（温润宣纸 + 石板墨色） */
+  --bg-canvas: #FAF9F6;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3F1EC;
+  --bg-muted: #EAE7DF;
+  --bg-elevated: #FFFFFF;
+
+  --text-primary: #181A1F;
+  --text-secondary: #525866;
+  --text-tertiary: #7E8492;
+  --text-muted: var(--text-tertiary);
+  --text-inverse: #FAF9F6;
+
+  /* 1px 精细边框系统 */
+  --border-subtle: rgba(24, 26, 31, 0.08);
+  --border-default: rgba(24, 26, 31, 0.12);
+  --border-strong: rgba(24, 26, 31, 0.22);
+
+  /* 2. 品牌主色（沉稳青黛） */
+  --color-primary: #1F4E5F;
+  --color-primary-hover: #183E4C;
+  --color-primary-active: #122F3A;
+  --color-primary-soft: rgba(31, 78, 95, 0.08);
+  --color-primary-border: rgba(31, 78, 95, 0.28);
+
+  --accent: var(--color-primary);
+  --accent-hover: var(--color-primary-hover);
+  --accent-soft: var(--color-primary-soft);
+  --accent-border: var(--color-primary-border);
+
+  /* 3. 克制语义色 */
+  --color-success: #2A6B52;
+  --color-success-soft: rgba(42, 107, 82, 0.09);
+  --color-success-border: rgba(42, 107, 82, 0.26);
+
+  --color-warning: #9A5F16;
+  --color-warning-soft: rgba(154, 95, 22, 0.09);
+  --color-warning-border: rgba(154, 95, 22, 0.28);
+
+  --color-danger: #B43838;
+  --color-danger-soft: rgba(180, 56, 56, 0.08);
+  --color-danger-border: rgba(180, 56, 56, 0.26);
+
+  --color-highlight: rgba(235, 198, 92, 0.34);
+
+  --status-success: var(--color-success);
+  --status-success-bg: var(--color-success-soft);
+  --status-success-border: var(--color-success-border);
+  --status-warn: var(--color-warning);
+  --status-warn-bg: var(--color-warning-soft);
+  --status-warn-border: var(--color-warning-border);
+  --status-danger: var(--color-danger);
+  --status-danger-bg: var(--color-danger-soft);
+  --status-danger-border: var(--color-danger-border);
+  --highlight-mark: var(--color-highlight);
+
+  /* 4. 间距网格（4px / 8px 体系） */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* 5. 圆角与克制微阴影 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 9999px;
+  --radius-full: 9999px;
+
+  --shadow-none: none;
+  --shadow-xs: 0 1px 2px rgba(24, 26, 31, 0.04);
+  --shadow-sm: 0 2px 8px rgba(24, 26, 31, 0.05);
+  --shadow-popover: 0 6px 20px rgba(24, 26, 31, 0.07);
+  --shadow-md: var(--shadow-popover);
+
+  /* 6. 字体与排版层级 */
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13.5px;
+  --text-base: 15px;
+  --text-md: 16px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+
+  --leading-tight: 1.35;
+  --leading-normal: 1.65;
+  --leading-relaxed: 1.85;
+
+  --reading-size: 15.5px;
+  --reading-line: 1.78;
+
+  /* 7. 物理缓动与动效时长 */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: var(--ease-out-expo);
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 250ms;
+
+  /* 8. 布局尺度 */
+  --nav-top-height: 56px;
+  --nav-bottom-height: 58px;
+  --content-max-width: 1120px;
+  --container-max: var(--content-max-width);
+  --reading-max-width: 740px;
+
+  --z-sticky: 20;
+  --z-nav: 30;
+  --z-drawer: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+}
+
+/* 可调阅读字号偏好 */
+html[data-font-size="sm"] {
+  --text-base: 14px;
+  --reading-size: 14.5px;
+  --reading-line: 1.72;
+}
+
+html[data-font-size="md"] {
+  --text-base: 15px;
+  --reading-size: 15.5px;
+  --reading-line: 1.78;
+}
+
+html[data-font-size="lg"] {
+  --text-base: 17px;
+  --reading-size: 17.5px;
+  --reading-line: 1.85;
+}

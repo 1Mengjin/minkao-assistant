@@ -1,0 +1,46 @@
+{
+  "version": "1.0",
+  "papers": [
+    {
+      "id": "fj-2026-xingce",
+      "title": "2026年福建省公务员录用考试《行政职业能力测验》真题（回忆版）",
+      "shortTitle": "2026福建行测真题",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2026,
+      "examType": "通用卷",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2026-xingce.json",
+      "tags": [
+        "2026联考",
+        "福建A类",
+        "120题",
+        "含9图",
+        "标注6争议题"
+      ],
+      "sourceNote": "无损抽离自本地已校对2026福建省考行测回忆版真题（含3篇资料分析材料、9张高清Base64配图、120题参考答案及争议题区间估分标注）"
+    },
+    {
+      "id": "fj-2026-shenlun",
+      "title": "2026年公务员多省联考《申论》真题（福建通用卷）",
+      "shortTitle": "2026福建申论真题",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2026,
+      "examType": "通用卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2026-shenlun.json",
+      "tags": [
+        "2026联考",
+        "福建通用卷",
+        "4材料4大题",
+        "含采分点核分"
+      ],
+      "sourceNote": "无损抽离自本地已校对2026福建省考申论通用卷（4篇给定材料、4道大题，并配套紧扣材料原词的15/20/25/40分制采分点清单）"
+    }
+  ]
+}

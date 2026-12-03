@@ -1,0 +1,331 @@
+name: 构建并发布 EXE 与 APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号（如 v1.0.0）'
+        required: true
+        default: 'v1.0.0'
+        type: string
+      release_notes:
+        description: '本次更新说明（可选）'
+        required: false
+        default: '全端同步构建：Windows 桌面版（EXE）、Android 手机版（APK）及在线网页版'
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-meta:
+    name: 解析发布版本
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      semver: ${{ steps.meta.outputs.semver }}
+      notes: ${{ steps.meta.outputs.notes }}
+    steps:
+      - name: Normalize tag and semver
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RAW="${{ inputs.version }}"
+            NOTES="${{ inputs.release_notes }}"
+          else
+            RAW="${GITHUB_REF_NAME}"
+            NOTES="版本 ${GITHUB_REF_NAME} 自动发布"
+          fi
+          RAW="$(echo "$RAW" | tr -d '[:space:]')"
+          if [[ "$RAW" != v* ]]; then
+            TAG="v${RAW}"
+          else
+            TAG="${RAW}"
+          fi
+          SEMVER="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "semver=${SEMVER}" >> "$GITHUB_OUTPUT"
+          {
+            echo "notes<<EOF_NOTES"
+            echo "$NOTES"
+            echo "EOF_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+  build-windows-exe:
+    name: 构建 Windows 桌面端 (.exe)
+    needs: prepare-meta
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'app/src-tauri -> target'
+
+      - name: Sync version into package.json and Tauri configs
+        working-directory: app
+        shell: pwsh
+        run: |
+          $semver = "${{ needs.prepare-meta.outputs.semver }}"
+          node -e "
+            const fs = require('fs');
+            for (const p of ['package.json', 'src-tauri/tauri.conf.json']) {
+              const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
+              obj.version = '$semver';
+              fs.writeFileSync(p, JSON.stringify(obj, null, 2) + '\n');
+            }
+            const cargoPath = 'src-tauri/Cargo.toml';
+            const cargo = fs.readFileSync(cargoPath, 'utf8').replace(/^version\s*=\s*\"[^\"]+\"/m, 'version = \"$semver\"');
+            fs.writeFileSync(cargoPath, cargo);
+          "
+
+      - name: Install dependencies and run tests
+        working-directory: app
+        shell: pwsh
+        run: |
+          npm ci
+          npm test
+
+      - name: Build Tauri 2 Windows installer
+        working-directory: app
+        shell: pwsh
+        run: npm run tauri:build
+
+      - name: Collect Windows installers
+        working-directory: app
+        shell: pwsh
+        run: |
+          $tag = "${{ needs.prepare-meta.outputs.tag }}"
+          New-Item -ItemType Directory -Force -Path "../out-win" | Out-Null
+          $nsis = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $nsis) { throw "NSIS installer not found!" }
+          Copy-Item $nsis.FullName "../out-win/MinKaoAssistant_${tag}_Windows_x64-setup.exe"
+          $exe = Get-Item "src-tauri/target/release/minkao-assistant.exe"
+          Copy-Item $exe.FullName "../out-win/MinKaoAssistant_${tag}_Windows_x64-portable.exe"
+          Get-ChildItem "../out-win"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: out-win/*
+
+  build-android-apk:
+    name: 构建 Android 手机端 (.apk)
+    needs: prepare-meta
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+
+      - name: Setup Java JDK 21 (Capacitor 7 required)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies and build web assets
+        working-directory: app
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Prepare Android signing keystore
+        id: keystore
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS_PATH="${RUNNER_TEMP}/minkao-release.keystore"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+            echo "使用仓库配置的固定签名证书"
+          else
+            KEYSTORE_PASS="minkao_auto_ks_2026"
+            KEY_ALIAS="minkao"
+            KEY_PASS="minkao_auto_ks_2026"
+            keytool -genkeypair -v -keystore "$KS_PATH" -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KEYSTORE_PASS" -keypass "$KEY_PASS" \
+              -dname "CN=MinKao Assistant, OU=Mobile, O=MinKao, L=Fuzhou, S=Fujian, C=CN"
+            echo "未配置 ANDROID_KEYSTORE_BASE64 Secret，已自动生成临时签名证书以保证 APK 可直接安装（若需覆盖升级保留本地数据，建议在 Secrets 中配置固定证书）"
+          fi
+          echo "ks_path=${KS_PATH}" >> "$GITHUB_OUTPUT"
+          echo "ks_pass=${KEYSTORE_PASS}" >> "$GITHUB_OUTPUT"
+          echo "key_alias=${KEY_ALIAS}" >> "$GITHUB_OUTPUT"
+          echo "key_pass=${KEY_PASS}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate and sync Capacitor Android project
+        working-directory: app
+        env:
+          APP_VERSION: ${{ needs.prepare-meta.outputs.semver }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.ks_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.ks_pass }}
+          ANDROID_KEY_ALIAS: ${{ steps.keystore.outputs.key_alias }}
+          ANDROID_KEY_PASSWORD: ${{ steps.keystore.outputs.key_pass }}
+        run: npm run cap:prepare
+
+      - name: Build signed Release APK
+        working-directory: app/android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.ks_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.keystore.outputs.ks_pass }}
+          ANDROID_KEY_ALIAS: ${{ steps.keystore.outputs.key_alias }}
+          ANDROID_KEY_PASSWORD: ${{ steps.keystore.outputs.key_pass }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease
+
+      - name: Verify APK signature and collect output
+        shell: bash
+        run: |
+          TAG="${{ needs.prepare-meta.outputs.tag }}"
+          mkdir -p out-android
+          APK_PATH="$(find app/android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          if [ -z "$APK_PATH" ]; then
+            echo "Release APK not found!"
+            exit 1
+          fi
+          OUT_APK="out-android/MinKaoAssistant_${TAG}_Android.apk"
+          cp "$APK_PATH" "$OUT_APK"
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose "$OUT_APK"
+          fi
+          ls -lh out-android/
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-artifacts
+          path: out-android/*
+
+  publish-release:
+    name: 发布 GitHub Release
+    needs: [prepare-meta, build-windows-exe, build-android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-raw
+
+      - name: Collect release assets and SHA-256 checksums
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          find release-raw -type f -exec mv {} release-assets/ \;
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cd ..
+
+          REPO="${{ github.repository }}"
+          OWNER="${REPO%%/*}"
+          NAME="${REPO#*/}"
+          DOWNLOAD_URL="https://${OWNER}.github.io/${NAME}/download.html"
+          WEB_URL="https://${OWNER}.github.io/${NAME}/"
+          TAG="${{ needs.prepare-meta.outputs.tag }}"
+
+          {
+            echo "## 闽考小助手 ${TAG}"
+            echo ""
+            echo "${{ needs.prepare-meta.outputs.notes }}"
+            echo ""
+            echo "### 推荐使用方式"
+            echo "- **全端下载页（一键选端下载）**：${DOWNLOAD_URL}"
+            echo "- **免安装网页版 / PWA**：${WEB_URL}"
+            echo ""
+            echo "### 安装包说明"
+            echo "- \`*-Windows_x64-setup.exe\`：Windows 安装向导版（支持简体中文、自动创建桌面快捷方式，内置直连大模型引擎免 CORS）"
+            echo "- \`*-Windows_x64-portable.exe\`：Windows 绿色单文件版（双击即用，无需安装）"
+            echo "- \`*-Android.apk\`：Android 手机客户端（已开启 CapacitorHttp 免代理直连 AI 批改）"
+            echo ""
+            echo "### SHA-256 校验值"
+            echo '```text'
+            cat release-assets/SHA256SUMS.txt
+            echo '```'
+          } > release-notes.md
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare-meta.outputs.tag }}
+          name: 闽考小助手 ${{ needs.prepare-meta.outputs.tag }}
+          body_path: release-notes.md
+          files: release-assets/*
+
+  deploy-pages:
+    name: 同步部署直链下载页与网页版 (Pages)
+    needs: publish-release
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+
+      - name: Build web app and bind repository metadata
+        working-directory: app
+        run: |
+          npm ci
+          npm run build
+          node -e "
+            const fs = require('fs');
+            const p = 'dist/download.html';
+            const html = fs.readFileSync(p, 'utf8').replace('<meta name=\"minkao-repo\" content=\"\" />', '<meta name=\"minkao-repo\" content=\"${{ github.repository }}\" />');
+            fs.writeFileSync(p, html);
+            fs.writeFileSync('dist/.nojekyll', '');
+          "
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
