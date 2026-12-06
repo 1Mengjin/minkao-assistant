@@ -1,0 +1,13 @@
+{
+  "appId": "com.minkao.assistant",
+  "appName": "闽考小助手",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

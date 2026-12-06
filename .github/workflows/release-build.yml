@@ -86,20 +86,9 @@ jobs:
 
       - name: Sync version into package.json and Tauri configs
         working-directory: app
-        shell: pwsh
-        run: |
-          $semver = "${{ needs.prepare-meta.outputs.semver }}"
-          node -e "
-            const fs = require('fs');
-            for (const p of ['package.json', 'src-tauri/tauri.conf.json']) {
-              const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
-              obj.version = '$semver';
-              fs.writeFileSync(p, JSON.stringify(obj, null, 2) + '\n');
-            }
-            const cargoPath = 'src-tauri/Cargo.toml';
-            const cargo = fs.readFileSync(cargoPath, 'utf8').replace(/^version\s*=\s*\"[^\"]+\"/m, 'version = \"$semver\"');
-            fs.writeFileSync(cargoPath, cargo);
-          "
+        env:
+          APP_VERSION: ${{ needs.prepare-meta.outputs.semver }}
+        run: node scripts/sync-version.mjs
 
       - name: Install dependencies and run tests
         working-directory: app
