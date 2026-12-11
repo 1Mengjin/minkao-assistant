@@ -217,3 +217,108 @@ export function downloadTextFile(filename, content, mime = 'text/plain;charset=u
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+const HTML_TAG_RE = /<(?:img|p|br|div|table|thead|tbody|tr|td|th|ul|ol|li|strong|em|b|i|span|h[1-6]|sup|sub|blockquote)\b/i;
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function hasRichMarkup(text) {
+  if (!text) return false;
+  const s = String(text);
+  return HTML_TAG_RE.test(s) || /!\[[^\]]*\]\([^)]+\)/.test(s);
+}
+
+export function markdownOrHtmlToHtml(raw, { inline = false } = {}) {
+  const text = String(raw || '');
+  if (!text.trim()) return '';
+
+  // 已含 HTML 标签时，补充转换可能夹杂的 Markdown 图片与加粗语法
+  if (HTML_TAG_RE.test(text)) {
+    return text
+      .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_m, alt, src) => {
+        return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt || '配图')}" loading="lazy" />`;
+      })
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  }
+
+  // 纯文本 / Markdown 安全转 HTML
+  const renderInline = (line) => {
+    let out = escapeHtml(line);
+    out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;|\s+"[^"]*")?\)/g, (_m, alt, src) => {
+      return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt || '配图')}" loading="lazy" />`;
+    });
+    out = out.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    return out;
+  };
+
+  if (inline) {
+    return renderInline(text).replace(/\r?\n/g, '<br />');
+  }
+
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const blocks = [];
+  let paraBuf = [];
+  let listBuf = [];
+
+  const flushPara = () => {
+    if (paraBuf.length === 0) return;
+    blocks.push(`<p>${paraBuf.map(renderInline).join('<br />')}</p>`);
+    paraBuf = [];
+  };
+
+  const flushList = () => {
+    if (listBuf.length === 0) return;
+    blocks.push(`<ul>${listBuf.map((item) => `<li>${renderInline(item)}</li>`).join('')}</ul>`);
+    listBuf = [];
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flushPara();
+      flushList();
+      continue;
+    }
+    const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      flushPara();
+      flushList();
+      blocks.push(`<h4>${renderInline(headingMatch[1])}</h4>`);
+      continue;
+    }
+    const bulletMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (bulletMatch) {
+      flushPara();
+      listBuf.push(bulletMatch[1]);
+      continue;
+    }
+    flushList();
+    paraBuf.push(line);
+  }
+  flushPara();
+  flushList();
+
+  return blocks.join('');
+}
+
+export function RichContent({ content, className = '', inline = false }) {
+  if (!content || !String(content).trim()) return null;
+  const html = markdownOrHtmlToHtml(content, { inline });
+  if (inline) {
+    return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+  }
+  return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+}

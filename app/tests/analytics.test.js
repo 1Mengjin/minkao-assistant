@@ -201,3 +201,145 @@ test('集成测试：真实 fujian/kaoqing.json (882岗/11考区) 定位计算�
     assert.ok(Number.isFinite(c.percentile), `${c.city} percentile 非有限数`);
   }
 });
+
+test('analyzeXingceAttempt 兼容历年 5 模块(无 sec1) 与 110–154 可变题量，无 NaN 或百分比异常', () => {
+  for (const totalQ of [110, 125, 154]) {
+    const counts = [
+      Math.floor(totalQ * 0.15),
+      Math.floor(totalQ * 0.3),
+      Math.floor(totalQ * 0.1),
+      Math.floor(totalQ * 0.3),
+    ];
+    counts.push(totalQ - counts.reduce((a, b) => a + b, 0));
+
+    const secDefs = [
+      { id: 'sec2', name: '常识判断', mins: 12 },
+      { id: 'sec3', name: '言语理解', mins: 35 },
+      { id: 'sec4', name: '数量关系', mins: 15 },
+      { id: 'sec5', name: '判断推理', mins: 35 },
+      { id: 'sec6', name: '资料分析', mins: 23 },
+    ];
+
+    const sections = [];
+    const questions = [];
+    let cursor = 1;
+    for (let i = 0; i < secDefs.length; i++) {
+      const start = cursor;
+      const end = cursor + counts[i] - 1;
+      sections.push({
+        id: secDefs[i].id,
+        name: secDefs[i].name,
+        start,
+        end,
+        weight: Number((100 / totalQ).toFixed(4)),
+        recommendedMinutes: secDefs[i].mins,
+      });
+      for (let qid = start; qid <= end; qid++) {
+        questions.push({
+          id: qid,
+          sectionId: secDefs[i].id,
+          stem: `第${qid}题`,
+          options: { A: '1', B: '2', C: '3', D: '4' },
+          answer: 'A',
+        });
+      }
+      cursor = end + 1;
+    }
+
+    const paper = {
+      id: `fj-hist-${totalQ}`,
+      title: `历年${totalQ}题五模块卷`,
+      subject: 'xingce',
+      durationMinutes: 120,
+      totalScore: 100,
+      sections,
+      questions,
+    };
+
+    const answers = {};
+    const questionTimes = {};
+    for (let qid = 1; qid <= totalQ; qid++) {
+      answers[qid] = qid % 2 === 0 ? 'A' : 'B';
+      questionTimes[qid] = 45;
+    }
+
+    const res = analyzeXingceAttempt(paper, { answers, questionTimes });
+    assert.equal(res.totalQuestions, totalQ);
+    assert.equal(res.sections.length, 5);
+    assert.ok(!res.sections.some((s) => s.id === 'sec1'));
+    assert.ok(Number.isFinite(res.weightedScore) && res.weightedScore >= 0 && res.weightedScore <= 100);
+    assert.ok(Number.isFinite(res.equalScore) && res.equalScore >= 0 && res.equalScore <= 100);
+    assert.ok(Number.isFinite(res.accuracy) && res.accuracy >= 0 && res.accuracy <= 100);
+    for (const s of res.sections) {
+      assert.ok(Number.isFinite(s.accuracy) && s.accuracy >= 0 && s.accuracy <= 100);
+      assert.ok(Number.isFinite(s.avgTimeSec));
+    }
+  }
+});
+
+test('analyzeXingceAttempt 与 Markdown 导出兼容 topic/wrongbook 模式及无 rubric 历年申论', () => {
+  const topicPaper = {
+    id: 'topic_sec5_shuffle_1',
+    title: '判断推理·图形推理 · 乱序随机（2题）',
+    subject: 'xingce',
+    mode: 'topic',
+    orderMode: 'shuffle',
+    totalScore: 100,
+    sections: [{ id: 'sec5', name: '判断推理', start: 1, end: 2, weight: 0.9, recommendedMinutes: 3 }],
+    questions: [
+      {
+        id: 1,
+        uid: 'fj-2024-xingce__q76',
+        sectionId: 'sec5',
+        subType: '图形推理',
+        sourcePaperId: 'fj-2024-xingce',
+        sourceShortTitle: '2024 福建行测',
+        year: 2024,
+        sourceQid: 76,
+        stem: '图形规律题1',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'A',
+      },
+      {
+        id: 2,
+        uid: 'fj-2022-xingce__q78',
+        sectionId: 'sec5',
+        subType: '图形推理',
+        sourcePaperId: 'fj-2022-xingce',
+        sourceShortTitle: '2022 福建行测',
+        year: 2022,
+        sourceQid: 78,
+        stem: '图形规律题2',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'B',
+      },
+    ],
+  };
+
+  const res = analyzeXingceAttempt(topicPaper, { answers: { 1: 'A', 2: 'C' }, questionTimes: { 1: 30, 2: 90 } });
+  assert.equal(res.mode, 'topic');
+  assert.equal(res.orderMode, 'shuffle');
+  assert.equal(res.weightedScore, 50);
+  assert.equal(res.accuracy, 50);
+  assert.equal(res.questionResults[0].sourceShortTitle, '2024 福建行测');
+
+  const md = exportXingceMarkdown(topicPaper, { answers: { 1: 'A', 2: 'C' } }, res);
+  assert.ok(md.includes('乱序随机'));
+  assert.ok(md.includes('2022 福建行测'));
+  assert.ok(md.includes('第78题'));
+
+  // 3题无 rubric 历年申论导出不报错
+  const histShenlun = {
+    id: 'fj-2021-sl',
+    title: '2021福建申论县级卷',
+    totalScore: 100,
+    tasks: [
+      { id: 1, label: '第一题', title: '概括题', score: 25, wordLimit: '不超过300字', maxChars: 300, rubric: [] },
+      { id: 2, label: '第二题', title: '公文题', score: 35, wordLimit: '不超过500字', maxChars: 500, rubric: [] },
+      { id: 3, label: '第三题', title: '大作文', score: 40, wordLimit: '1000字左右', maxChars: 1200, rubric: [] },
+    ],
+  };
+  const slMd = exportShenlunMarkdown(histShenlun, { shenlunAnswers: { 1: '答1', 2: '答2', 3: '答3' } });
+  assert.ok(slMd.includes('2021福建申论县级卷'));
+  assert.ok(slMd.includes('不超过300字'));
+});

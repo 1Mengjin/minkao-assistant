@@ -74,6 +74,19 @@ export const DEFAULT_FJ_SECTIONS = Object.freeze([
 
 export const VALID_OPTIONS = Object.freeze(['A', 'B', 'C', 'D']);
 
+function isValidImageSrc(src) {
+  if (typeof src !== 'string') return false;
+  const trimmed = src.trim();
+  if (!trimmed) return false;
+  return (
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('./') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://')
+  );
+}
+
 /**
  * 规范化单选题答案字母
  * @param {unknown} value
@@ -235,17 +248,46 @@ function validateXingcePaper(paper, errors, warnings) {
       }
     }
 
+    let questionHasImg = false;
     if (typeof q.img === 'string' && q.img.trim()) {
-      withImageCount++;
-      const trimmedImg = q.img.trim();
-      if (
-        !trimmedImg.startsWith('data:image/') &&
-        !trimmedImg.startsWith('./') &&
-        !trimmedImg.startsWith('/') &&
-        !trimmedImg.startsWith('http://') &&
-        !trimmedImg.startsWith('https://')
-      ) {
+      questionHasImg = true;
+      if (!isValidImageSrc(q.img)) {
         warnings.push(`第 ${qid ?? i + 1} 题配图 img 地址格式异常`);
+      }
+    }
+    if (q.imgs !== undefined && q.imgs !== null) {
+      if (!Array.isArray(q.imgs)) {
+        warnings.push(`第 ${qid ?? i + 1} 题配图列表 imgs 不是数组`);
+      } else {
+        for (const imgSrc of q.imgs) {
+          if (typeof imgSrc === 'string' && imgSrc.trim()) {
+            questionHasImg = true;
+            if (!isValidImageSrc(imgSrc)) {
+              warnings.push(`第 ${qid ?? i + 1} 题配图 imgs 中存在格式异常地址`);
+            }
+          }
+        }
+      }
+    }
+    if (questionHasImg) {
+      withImageCount++;
+    }
+
+    if (q.subType !== undefined && q.subType !== null && typeof q.subType !== 'string') {
+      warnings.push(`第 ${qid ?? i + 1} 题题型 subType 应为字符串`);
+    }
+    if (q.knowledgePoint !== undefined && q.knowledgePoint !== null && typeof q.knowledgePoint !== 'string') {
+      warnings.push(`第 ${qid ?? i + 1} 题考点 knowledgePoint 应为字符串`);
+    }
+    if (q.analysisImgs !== undefined && q.analysisImgs !== null) {
+      if (!Array.isArray(q.analysisImgs)) {
+        warnings.push(`第 ${qid ?? i + 1} 题解析配图列表 analysisImgs 不是数组`);
+      } else {
+        for (const imgSrc of q.analysisImgs) {
+          if (typeof imgSrc === 'string' && imgSrc.trim() && !isValidImageSrc(imgSrc)) {
+            warnings.push(`第 ${qid ?? i + 1} 题解析配图 analysisImgs 中存在格式异常地址`);
+          }
+        }
       }
     }
   }
@@ -303,7 +345,12 @@ function validateXingcePaper(paper, errors, warnings) {
     if (typeof mat.start === 'number' && typeof mat.end === 'number' && mat.start > mat.end) {
       errors.push(`材料 "${mat.title || mat.id}" 绑定题号区间无效 (${mat.start} > ${mat.end})`);
     }
-    const content = mat.html || mat.content || (Array.isArray(mat.paragraphs) ? mat.paragraphs.join('') : '');
+    const content =
+      mat.html ||
+      mat.content ||
+      (Array.isArray(mat.paragraphs) ? mat.paragraphs.join('') : '') ||
+      mat.img ||
+      (Array.isArray(mat.imgs) && mat.imgs.length > 0 ? mat.imgs[0] : '');
     if (!content || !String(content).trim()) {
       warnings.push(`材料 "${mat.title || mat.id}" 正文为空`);
     }
@@ -345,6 +392,7 @@ function validateShenlunPaper(paper, errors, warnings) {
         totalTaskScore: 0,
         rubricTaskCount: 0,
         totalRubricPoints: 0,
+        referenceAnswerTaskCount: 0,
       },
     };
   }
@@ -359,7 +407,8 @@ function validateShenlunPaper(paper, errors, warnings) {
       }
       const hasParagraphs = Array.isArray(m?.paragraphs) && m.paragraphs.some((p) => String(p).trim());
       const hasText = typeof m?.content === 'string' && m.content.trim().length > 0;
-      if (!hasParagraphs && !hasText) {
+      const hasHtml = typeof m?.html === 'string' && m.html.trim().length > 0;
+      if (!hasParagraphs && !hasText && !hasHtml) {
         warnings.push(`材料 "${m?.title || m?.id || i + 1}" 内容为空`);
       }
     }
@@ -369,6 +418,7 @@ function validateShenlunPaper(paper, errors, warnings) {
   let totalTaskScore = 0;
   let rubricTaskCount = 0;
   let totalRubricPoints = 0;
+  let referenceAnswerTaskCount = 0;
 
   for (let i = 0; i < tasks.length; i++) {
     const t = tasks[i];
@@ -384,7 +434,7 @@ function validateShenlunPaper(paper, errors, warnings) {
       seenTaskIds.add(String(t.id));
     }
 
-    const promptText = t.prompt || t.title || '';
+    const promptText = t.prompt || t.title || t.requirement || t.requirements || '';
     if (!String(promptText).trim()) {
       errors.push(`申论题目 ${t.id || i + 1} 缺少题干 prompt/title`);
     }
@@ -409,6 +459,24 @@ function validateShenlunPaper(paper, errors, warnings) {
         );
       }
     }
+
+    const hasRefAnswer =
+      (typeof t.referenceAnswer === 'string' && t.referenceAnswer.trim().length > 0) ||
+      (typeof t.analysis === 'string' && t.analysis.trim().length > 0);
+    if (hasRefAnswer) {
+      referenceAnswerTaskCount++;
+    }
+    if (t.analysisImgs !== undefined && t.analysisImgs !== null) {
+      if (!Array.isArray(t.analysisImgs)) {
+        warnings.push(`申论题目 "${t.title || t.id}" 解析配图列表 analysisImgs 不是数组`);
+      } else {
+        for (const imgSrc of t.analysisImgs) {
+          if (typeof imgSrc === 'string' && imgSrc.trim() && !isValidImageSrc(imgSrc)) {
+            warnings.push(`申论题目 "${t.title || t.id}" 解析配图 analysisImgs 地址格式异常`);
+          }
+        }
+      }
+    }
   }
 
   const expectedTotal = typeof paper.totalScore === 'number' && paper.totalScore > 0 ? paper.totalScore : 100;
@@ -427,6 +495,7 @@ function validateShenlunPaper(paper, errors, warnings) {
       totalTaskScore,
       rubricTaskCount,
       totalRubricPoints,
+      referenceAnswerTaskCount,
     },
   };
 }
@@ -454,7 +523,9 @@ export function slicePaperBySections(sourcePaper, sectionIds, options = {}) {
   });
 
   const qNumSet = new Set(selectedQuestions.map((q) => Number(q.id)).filter((n) => !Number.isNaN(n)));
+  const qMatIdSet = new Set(selectedQuestions.map((q) => q.materialId).filter(Boolean));
   const relatedMaterials = (sourcePaper.materials || []).filter((m) => {
+    if (m?.id && qMatIdSet.has(m.id)) return true;
     if (typeof m.start !== 'number' || typeof m.end !== 'number') return false;
     for (let n = m.start; n <= m.end; n++) {
       if (qNumSet.has(n)) return true;

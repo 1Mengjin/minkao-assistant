@@ -240,3 +240,41 @@ export function IconSearch({ size = 15 }) {
     </svg>
   );
 }
+
+export function IconShuffle({ size = 15 }) {
+  return (
+    <svg {...base(size)}>
+      <polyline points="16 3 21 3 21 8" />
+      <line x1="4" y1="20" x2="21" y2="3" />
+      <polyline points="21 16 21 21 16 21" />
+      <line x1="15" y1="15" x2="21" y2="21" />
+      <line x1="4" y1="4" x2="9" y2="9" />
+    </svg>
+  );
+}
+
+export function IconChevronDown({ size = 15 }) {
+  return (
+    <svg {...base(size)}>
+      <polyline points="6 9 12 15 18 9" />
+    </svg>
+  );
+}
+
+export function IconFilter({ size = 15 }) {
+  return (
+    <svg {...base(size)}>
+      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+    </svg>
+  );
+}
+
+export function IconLayers({ size = 15 }) {
+  return (
+    <svg {...base(size)}>
+      <polygon points="12 2 2 7 12 12 22 7 12 2" />
+      <polyline points="2 17 12 22 22 17" />
+      <polyline points="2 12 12 17 22 12" />
+    </svg>
+  );
+}

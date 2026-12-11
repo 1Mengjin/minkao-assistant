@@ -1,0 +1,313 @@
+{
+  "version": "1.0",
+  "totalQuestions": 3024,
+  "yearRange": [
+    2008,
+    2026
+  ],
+  "modules": [
+    {
+      "id": "sec1",
+      "name": "政治理论",
+      "file": "data/banks/sec1.json",
+      "totalQuestions": 40,
+      "yearRange": [
+        2025,
+        2026
+      ],
+      "years": [
+        2026,
+        2025
+      ],
+      "subTypes": [
+        {
+          "name": "政策与建设",
+          "count": 23
+        },
+        {
+          "name": "时政与重要讲话",
+          "count": 11
+        },
+        {
+          "name": "马克思主义理论",
+          "count": 6
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec2",
+      "name": "常识判断",
+      "file": "data/banks/sec2.json",
+      "totalQuestions": 565,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2013,
+        2012,
+        2011,
+        2010,
+        2009,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "科技与生活",
+          "count": 154
+        },
+        {
+          "name": "人文与历史",
+          "count": 128
+        },
+        {
+          "name": "法律常识",
+          "count": 87
+        },
+        {
+          "name": "地理与经济",
+          "count": 86
+        },
+        {
+          "name": "政治与党史",
+          "count": 67
+        },
+        {
+          "name": "综合常识",
+          "count": 43
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec3",
+      "name": "言语理解",
+      "file": "data/banks/sec3.json",
+      "totalQuestions": 860,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2013,
+        2012,
+        2011,
+        2010,
+        2009,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "片段阅读",
+          "count": 419
+        },
+        {
+          "name": "逻辑填空",
+          "count": 373
+        },
+        {
+          "name": "语句表达",
+          "count": 68
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec4",
+      "name": "数量关系",
+      "file": "data/banks/sec4.json",
+      "totalQuestions": 270,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2013,
+        2012,
+        2011,
+        2010,
+        2009,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "和差倍比与杂题",
+          "count": 58
+        },
+        {
+          "name": "数学运算综合",
+          "count": 43
+        },
+        {
+          "name": "几何问题",
+          "count": 41
+        },
+        {
+          "name": "经济与统筹",
+          "count": 41
+        },
+        {
+          "name": "行程与工程",
+          "count": 32
+        },
+        {
+          "name": "排列组合与概率",
+          "count": 31
+        },
+        {
+          "name": "数字推理",
+          "count": 24
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec5",
+      "name": "判断推理",
+      "file": "data/banks/sec5.json",
+      "totalQuestions": 879,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2013,
+        2012,
+        2011,
+        2010,
+        2009,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "逻辑判断",
+          "count": 278
+        },
+        {
+          "name": "类比推理",
+          "count": 236
+        },
+        {
+          "name": "定义判断",
+          "count": 231
+        },
+        {
+          "name": "图形推理",
+          "count": 134
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec6",
+      "name": "资料分析",
+      "file": "data/banks/sec6.json",
+      "totalQuestions": 410,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2013,
+        2012,
+        2011,
+        2010,
+        2009,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "增长率与增长量",
+          "count": 88
+        },
+        {
+          "name": "综合分析",
+          "count": 81
+        },
+        {
+          "name": "比重问题",
+          "count": 73
+        },
+        {
+          "name": "读数与计算",
+          "count": 71
+        },
+        {
+          "name": "平均数与倍数",
+          "count": 50
+        },
+        {
+          "name": "基期与现期",
+          "count": 47
+        }
+      ],
+      "materialGroupCount": 82
+    }
+  ]
+}

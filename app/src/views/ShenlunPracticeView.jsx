@@ -2,29 +2,67 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { exportShenlunMarkdown } from '../core/analytics.js';
 import { gradeShenlunWithAI, validateByokConfig } from '../core/byok.js';
 import {
+  RichContent,
   SegmentedTabs,
   downloadTextFile,
   formatDuration,
+  hasRichMarkup,
 } from '../components/UI.jsx';
 import {
   IconAlert,
   IconArrowLeft,
+  IconBook,
   IconCheck,
+  IconChevronDown,
   IconClock,
   IconDownload,
   IconHighlighter,
   IconSpark,
 } from '../components/Icons.jsx';
 
+function parseMaxChars(task) {
+  if (!task) return 0;
+  if (typeof task.maxChars === 'number' && task.maxChars > 0) return task.maxChars;
+  if (typeof task.wordLimit === 'number' && task.wordLimit > 0) return task.wordLimit;
+  const raw = String(task.limitText || task.wordLimit || '');
+  const nums = raw.match(/\d{2,4}/g);
+  if (!nums || nums.length === 0) return 0;
+  return Math.max(...nums.map((n) => Number(n)).filter((n) => Number.isFinite(n)));
+}
+
+function normalizeRequirements(task) {
+  if (!task) return [];
+  if (Array.isArray(task.requirements)) return task.requirements.filter(Boolean);
+  if (typeof task.requirements === 'string' && task.requirements.trim()) return [task.requirements.trim()];
+  if (typeof task.requirement === 'string' && task.requirement.trim()) return [task.requirement.trim()];
+  return [];
+}
+
 /**
- * 渲染带划词高亮片段的段落
+ * 渲染带划词高亮片段与内联图片的段落
  */
 function HighlightedParagraph({ text, highlights = [], onRemoveHighlight }) {
-  if (!highlights || highlights.length === 0) {
-    return <p className="material-paragraph">{text}</p>;
+  const raw = String(text || '');
+  if (!raw.trim()) return null;
+
+  // 若段落包含 Markdown 图片或 HTML 图片，拆分出图片块与纯文本段
+  if (hasRichMarkup(raw)) {
+    const imgOnlyMd = raw.trim().match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/);
+    if (imgOnlyMd) {
+      return (
+        <figure className="material-figure">
+          <img src={imgOnlyMd[2]} alt={imgOnlyMd[1] || '给定材料配图'} loading="lazy" />
+        </figure>
+      );
+    }
+    return <RichContent content={raw} className="shenlun-rich-content material-paragraph" />;
   }
 
-  let segments = [{ text, highlighted: false }];
+  if (!highlights || highlights.length === 0) {
+    return <p className="material-paragraph">{raw}</p>;
+  }
+
+  let segments = [{ text: raw, highlighted: false }];
   for (const phrase of highlights) {
     if (!phrase) continue;
     const nextSegments = [];
@@ -150,6 +188,10 @@ export function ShenlunPracticeView({
   const [aiGrades, setAiGrades] = useState(() => ({
     ...(initialDraft?.aiGrades || {}),
   }));
+  const [selfScores, setSelfScores] = useState(() => ({
+    ...(initialDraft?.selfScores || {}),
+  }));
+  const [showRefAnswer, setShowRefAnswer] = useState(false);
   const [highlights, setHighlights] = useState(() => ({
     ...(initialDraft?.highlights || {}),
   }));
@@ -163,6 +205,21 @@ export function ShenlunPracticeView({
 
   const activeMaterial = materials[activeMatIdx] || null;
   const activeTask = tasks[activeTaskIdx] || null;
+  const activeTaskLabel = activeTask?.label || `第${activeTaskIdx + 1}题`;
+  const activeTaskRequirements = useMemo(() => normalizeRequirements(activeTask), [activeTask]);
+  const activeTaskLimitText =
+    activeTask?.limitText ||
+    (typeof activeTask?.wordLimit === 'number' && activeTask.wordLimit > 0
+      ? `不超过 ${activeTask.wordLimit} 字`
+      : typeof activeTask?.wordLimit === 'string'
+        ? activeTask.wordLimit
+        : '');
+  const hasReferenceBlock = Boolean(
+    activeTask &&
+      (String(activeTask.referenceAnswer || '').trim() ||
+        String(activeTask.analysis || '').trim() ||
+        (Array.isArray(activeTask.analysisImgs) && activeTask.analysisImgs.length > 0))
+  );
 
   // 静默计时
   useEffect(() => {
@@ -172,7 +229,7 @@ export function ShenlunPracticeView({
     return () => clearInterval(timer);
   }, []);
 
-  // 计算每题与全卷估分（优先采用 AI 得分，否则用采分点自评勾选合计）
+  // 计算每题与全卷估分（优先采用 AI 得分，其次采分点勾选合计或无采分点时的手动自评）
   const taskScores = useMemo(() => {
     const map = {};
     let total = 0;
@@ -181,19 +238,26 @@ export function ShenlunPracticeView({
       if (ai && typeof ai.totalScore === 'number') {
         map[t.id] = ai.totalScore;
         total += ai.totalScore;
-      } else {
+      } else if (Array.isArray(t.rubric) && t.rubric.length > 0) {
         const checkedArr = Array.isArray(rubricChecks[t.id]) ? rubricChecks[t.id] : [];
         const checkedSet = new Set(checkedArr);
-        const sum = (t.rubric || []).reduce(
+        const sum = t.rubric.reduce(
           (acc, r) => (checkedSet.has(r.id) ? acc + Number(r.score || 0) : acc),
           0
         );
         map[t.id] = Math.round(sum * 10) / 10;
         total += map[t.id];
+      } else {
+        const manual = Number(selfScores[t.id]);
+        const clamped = Number.isFinite(manual)
+          ? Math.max(0, Math.min(Number(t.score || 100), Math.round(manual * 10) / 10))
+          : 0;
+        map[t.id] = clamped;
+        total += clamped;
       }
     }
     return { map, total: Math.round(total * 10) / 10 };
-  }, [tasks, rubricChecks, aiGrades]);
+  }, [tasks, rubricChecks, aiGrades, selfScores]);
 
   // 自动防抖保存草稿
   useEffect(() => {
@@ -209,13 +273,14 @@ export function ShenlunPracticeView({
         elapsedSeconds,
         shenlunAnswers,
         rubricChecks,
+        selfScores,
         aiGrades,
         highlights,
         totalScore: taskScores.total > 0 ? taskScores.total : null,
       });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [shenlunAnswers, rubricChecks, aiGrades, highlights, gradingOpen, attemptId, paper?.id, paper?.title, startedAt, taskScores.total]);
+  }, [shenlunAnswers, rubricChecks, selfScores, aiGrades, highlights, gradingOpen, attemptId, paper?.id, paper?.title, startedAt, taskScores.total]);
 
   // 划词高亮操作
   const handleHighlightSelection = () => {
@@ -247,7 +312,7 @@ export function ShenlunPracticeView({
 
   const currentAnswerText = activeTask ? shenlunAnswers[activeTask.id] || '' : '';
   const charCount = Array.from(currentAnswerText.replace(/\s+/g, '')).length;
-  const maxChars = activeTask?.maxChars || 0;
+  const maxChars = parseMaxChars(activeTask);
   const charPct = maxChars > 0 ? Math.min(100, Math.round((charCount / maxChars) * 100)) : 0;
   const isOverLimit = maxChars > 0 && charCount > maxChars;
 
@@ -286,12 +351,28 @@ export function ShenlunPracticeView({
 
     setAiState({ loading: true, streamText: '', error: null });
     try {
-      const materialSummary = materials
-        .map((m) => `【${m.title}】${(m.paragraphs || []).join('').slice(0, 420)}`)
-        .join('\n');
+      const materialParts = materials.map(
+        (m) => `【${m.title || m.id}】${(m.paragraphs || []).join('').slice(0, 420)}`
+      );
+      if (activeTask.referenceAnswer) {
+        materialParts.push(`\n【本题官方/机构参考答案】\n${String(activeTask.referenceAnswer).slice(0, 1800)}`);
+      }
+      if (activeTask.analysis) {
+        materialParts.push(`\n【本题解题思路与解析】\n${String(activeTask.analysis).slice(0, 1200)}`);
+      }
+      const materialSummary = materialParts.join('\n');
+
+      const taskForAI = {
+        ...activeTask,
+        label: activeTaskLabel,
+        prompt: activeTask.prompt || activeTask.title || '',
+        limitText: activeTaskLimitText || '未注明',
+        requirements: activeTaskRequirements.join('；'),
+        rubric: Array.isArray(activeTask.rubric) ? activeTask.rubric : [],
+      };
 
       const grade = await gradeShenlunWithAI(settings.byok, {
-        task: activeTask,
+        task: taskForAI,
         materialSummary,
         userAnswer: currentAnswerText,
         onChunk: (_delta, full) => {
@@ -326,6 +407,7 @@ export function ShenlunPracticeView({
         elapsedSeconds,
         shenlunAnswers,
         rubricChecks,
+        selfScores,
         aiGrades,
         highlights,
         totalScore: taskScores.total > 0 ? taskScores.total : null,
@@ -458,14 +540,18 @@ export function ShenlunPracticeView({
                     </button>
                   )}
                 </div>
-                {(activeMaterial.paragraphs || []).map((para, idx) => (
-                  <HighlightedParagraph
-                    key={idx}
-                    text={para}
-                    highlights={highlights[activeMaterial.id] || []}
-                    onRemoveHighlight={handleRemoveHighlight}
-                  />
-                ))}
+                {activeMaterial.html ? (
+                  <RichContent content={activeMaterial.html} className="shenlun-rich-content" />
+                ) : (
+                  (activeMaterial.paragraphs || []).map((para, idx) => (
+                    <HighlightedParagraph
+                      key={idx}
+                      text={para}
+                      highlights={highlights[activeMaterial.id] || []}
+                      onRemoveHighlight={handleRemoveHighlight}
+                    />
+                  ))
+                )}
               </>
             ) : (
               <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>本试卷未附带给定材料。</p>
@@ -487,6 +573,7 @@ export function ShenlunPracticeView({
                   className={`chip tabular ${idx === activeTaskIdx ? 'is-active' : ''}`}
                   onClick={() => {
                     setActiveTaskIdx(idx);
+                    setShowRefAnswer(false);
                     setAiState({ loading: false, streamText: '', error: null });
                   }}
                 >
@@ -509,24 +596,82 @@ export function ShenlunPracticeView({
                 <div className="card-subtle stack-sm">
                   <div className="row-between" style={{ flexWrap: 'wrap' }}>
                     <div className="row-wrap">
-                      <span className="badge badge-accent">{activeTask.label}</span>
+                      <span className="badge badge-accent">{activeTaskLabel}</span>
                       {activeTask.materialHint && (
                         <span className="badge badge-neutral">{activeTask.materialHint}</span>
                       )}
-                      {activeTask.limitText && (
-                        <span className="badge badge-neutral">{activeTask.limitText}</span>
+                      {activeTaskLimitText && (
+                        <span className="badge badge-neutral">{activeTaskLimitText}</span>
                       )}
                     </div>
                     <strong className="tabular" style={{ fontSize: 13.5, color: 'var(--color-primary)' }}>
                       满分 {activeTask.score} 分
                     </strong>
                   </div>
-                  <p style={{ fontSize: 14.5, fontWeight: 550, lineHeight: 1.65 }}>
-                    {activeTask.prompt}
+                  <p style={{ fontSize: 14.5, fontWeight: 550, lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
+                    {activeTask.prompt || activeTask.title}
                   </p>
-                  {(activeTask.requirements || []).length > 0 && (
-                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                      要求：{activeTask.requirements.join('；')}
+                  {activeTaskRequirements.length > 0 && (
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                      要求：{activeTaskRequirements.join('；')}
+                    </div>
+                  )}
+                  {hasReferenceBlock && !gradingOpen && (
+                    <div style={{ paddingTop: 4 }}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ padding: '0 8px' }}
+                        onClick={() => setShowRefAnswer((v) => !v)}
+                      >
+                        <IconBook size={13} />
+                        {showRefAnswer ? '收起参考答案与解析' : '查看本题参考答案与解析'}
+                        <IconChevronDown
+                          size={13}
+                          style={{
+                            transform: showRefAnswer ? 'rotate(180deg)' : 'none',
+                            transition: 'transform 150ms ease',
+                          }}
+                        />
+                      </button>
+                      {showRefAnswer && (
+                        <div
+                          className="stack-sm"
+                          style={{
+                            marginTop: 8,
+                            padding: 12,
+                            borderRadius: 8,
+                            background: 'var(--bg-surface)',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        >
+                          {activeTask.analysis && (
+                            <div>
+                              <div style={{ fontSize: 12, fontWeight: 620, color: 'var(--color-primary)', marginBottom: 4 }}>
+                                解题思路与审题解析
+                              </div>
+                              <RichContent content={activeTask.analysis} className="shenlun-rich-content" />
+                            </div>
+                          )}
+                          {activeTask.referenceAnswer && (
+                            <div>
+                              <div style={{ fontSize: 12, fontWeight: 620, color: 'var(--color-success)', marginBottom: 4 }}>
+                                参考答案
+                              </div>
+                              <RichContent content={activeTask.referenceAnswer} className="shenlun-rich-content" />
+                            </div>
+                          )}
+                          {Array.isArray(activeTask.analysisImgs) && activeTask.analysisImgs.length > 0 && (
+                            <div className="question-figures" style={{ margin: '4px 0 0' }}>
+                              {activeTask.analysisImgs.filter(Boolean).map((src, idx) => (
+                                <figure key={`${src}-${idx}`} className="question-figure">
+                                  <img src={src} alt={`${activeTaskLabel} 解析配图 ${idx + 1}`} loading="lazy" />
+                                </figure>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -580,7 +725,7 @@ export function ShenlunPracticeView({
                       fontSize: 'var(--reading-size)',
                       lineHeight: 1.8,
                     }}
-                    placeholder={`在此作答${activeTask.label}，建议分条标号（一、二、三…）突出核心采分词…`}
+                    placeholder={`在此作答${activeTaskLabel}，建议分条标号（一、二、三…）突出核心采分词…`}
                     value={currentAnswerText}
                     onChange={(e) =>
                       setShenlunAnswers((prev) => ({
@@ -590,7 +735,7 @@ export function ShenlunPracticeView({
                     }
                   />
                 ) : (
-                  <ShenlunGridPaper text={currentAnswerText} maxChars={activeTask.maxChars || 300} />
+                  <ShenlunGridPaper text={currentAnswerText} maxChars={maxChars || 300} />
                 )}
 
                 {/* 双轨核分面板 */}
@@ -608,7 +753,71 @@ export function ShenlunPracticeView({
                       </div>
 
                       {(activeTask.rubric || []).length === 0 ? (
-                        <p className="field-hint">该自定义题目未预设采分点清单，可直接使用下方 AI 批改。</p>
+                        <div className="stack-sm">
+                          <div className="shenlun-self-score-row">
+                            <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                              对照参考答案手动估分（0–{activeTask.score} 分）：
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={activeTask.score || 100}
+                              step={0.5}
+                              className="input tabular"
+                              style={{ width: 92, padding: '6px 10px' }}
+                              aria-label={`${activeTaskLabel} 自评分数`}
+                              value={selfScores[activeTask.id] ?? ''}
+                              placeholder="0"
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setSelfScores((prev) => ({
+                                  ...prev,
+                                  [activeTask.id]: raw === '' ? '' : Math.max(0, Math.min(Number(activeTask.score || 100), Number(raw))),
+                                }));
+                              }}
+                            />
+                            <span className="field-hint">
+                              {activeAiGrade ? '当前已优先采用下方 AI 得分' : '自动计入本卷总估分'}
+                            </span>
+                          </div>
+                          {hasReferenceBlock && (
+                            <div
+                              className="stack-sm"
+                              style={{
+                                padding: 12,
+                                borderRadius: 8,
+                                background: 'var(--bg-canvas)',
+                                border: '1px solid var(--border-subtle)',
+                              }}
+                            >
+                              {activeTask.analysis && (
+                                <div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 620, color: 'var(--color-primary)', marginBottom: 4 }}>
+                                    审题与解题解析
+                                  </div>
+                                  <RichContent content={activeTask.analysis} className="shenlun-rich-content" />
+                                </div>
+                              )}
+                              {activeTask.referenceAnswer && (
+                                <div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 620, color: 'var(--color-success)', marginBottom: 4 }}>
+                                    参考答案
+                                  </div>
+                                  <RichContent content={activeTask.referenceAnswer} className="shenlun-rich-content" />
+                                </div>
+                              )}
+                              {Array.isArray(activeTask.analysisImgs) && activeTask.analysisImgs.length > 0 && (
+                                <div className="question-figures" style={{ margin: '4px 0 0' }}>
+                                  {activeTask.analysisImgs.filter(Boolean).map((src, idx) => (
+                                    <figure key={`${src}-${idx}`} className="question-figure">
+                                      <img src={src} alt={`${activeTaskLabel} 解析配图 ${idx + 1}`} loading="lazy" />
+                                    </figure>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       ) : (
                         <div className="stack-sm">
                           {activeTask.rubric.map((r) => {
@@ -684,6 +893,43 @@ export function ShenlunPracticeView({
                               </label>
                             );
                           })}
+                        </div>
+                      )}
+                      {(activeTask.rubric || []).length > 0 && hasReferenceBlock && (
+                        <div
+                          className="stack-sm"
+                          style={{
+                            padding: 12,
+                            borderRadius: 8,
+                            background: 'var(--bg-canvas)',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        >
+                          {activeTask.analysis && (
+                            <div>
+                              <div style={{ fontSize: 12.5, fontWeight: 620, color: 'var(--color-primary)', marginBottom: 4 }}>
+                                审题与解题解析
+                              </div>
+                              <RichContent content={activeTask.analysis} className="shenlun-rich-content" />
+                            </div>
+                          )}
+                          {activeTask.referenceAnswer && (
+                            <div>
+                              <div style={{ fontSize: 12.5, fontWeight: 620, color: 'var(--color-success)', marginBottom: 4 }}>
+                                参考答案
+                              </div>
+                              <RichContent content={activeTask.referenceAnswer} className="shenlun-rich-content" />
+                            </div>
+                          )}
+                          {Array.isArray(activeTask.analysisImgs) && activeTask.analysisImgs.length > 0 && (
+                            <div className="question-figures" style={{ margin: '4px 0 0' }}>
+                              {activeTask.analysisImgs.filter(Boolean).map((src, idx) => (
+                                <figure key={`${src}-${idx}`} className="question-figure">
+                                  <img src={src} alt={`${activeTaskLabel} 解析配图 ${idx + 1}`} loading="lazy" />
+                                </figure>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

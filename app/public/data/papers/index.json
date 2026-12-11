@@ -4,7 +4,7 @@
     {
       "id": "fj-2026-xingce",
       "title": "2026年福建省公务员录用考试《行政职业能力测验》真题（回忆版）",
-      "shortTitle": "2026福建行测真题",
+      "shortTitle": "2026 福建行测",
       "subject": "xingce",
       "province": "福建",
       "year": 2026,
@@ -15,17 +15,17 @@
       "file": "data/papers/fj-2026-xingce.json",
       "tags": [
         "2026联考",
-        "福建A类",
+        "通用卷",
         "120题",
         "含9图",
         "标注6争议题"
       ],
-      "sourceNote": "无损抽离自本地已校对2026福建省考行测回忆版真题（含3篇资料分析材料、9张高清Base64配图、120题参考答案及争议题区间估分标注）"
+      "sourceNote": "无损抽离自本地已校对2026福建省考行测回忆版真题（含3篇资料分析材料、9张高清配图、120题参考答案解析及争议题区间估分标注）"
     },
     {
       "id": "fj-2026-shenlun",
       "title": "2026年公务员多省联考《申论》真题（福建通用卷）",
-      "shortTitle": "2026福建申论真题",
+      "shortTitle": "2026 福建申论",
       "subject": "shenlun",
       "province": "福建",
       "year": 2026,
@@ -36,11 +36,972 @@
       "file": "data/papers/fj-2026-shenlun.json",
       "tags": [
         "2026联考",
-        "福建通用卷",
+        "通用卷",
         "4材料4大题",
         "含采分点核分"
       ],
-      "sourceNote": "无损抽离自本地已校对2026福建省考申论通用卷（4篇给定材料、4道大题，并配套紧扣材料原词的15/20/25/40分制采分点清单）"
+      "sourceNote": "无损抽离自本地已校对2026福建省考申论通用卷（4篇给定材料、4道大题，配套15/20/25/40分制采分点清单与参考答案解析）"
+    },
+    {
+      "id": "fj-2025-xingce",
+      "title": "2025年福建省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2025 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2025,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2025-xingce.json",
+      "tags": [
+        "2025真题",
+        "统考",
+        "120题",
+        "含22图",
+        "含政治理论"
+      ],
+      "sourceNote": "提取自历年真题库 2025/行测-统考.md（6大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2025-shenlun-tongyong",
+      "title": "2025年公务员多省联考《申论》题（福建通用卷）",
+      "shortTitle": "2025 申论·通用卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2025,
+      "examType": "通用卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2025-shenlun-tongyong.json",
+      "tags": [
+        "2025真题",
+        "通用卷",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2025/申论-通用卷.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2025-shenlun-shengshi",
+      "title": "2025年公务员多省联考《申论》题（福建省市卷）",
+      "shortTitle": "2025 申论·省市卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2025,
+      "examType": "省市卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2025-shenlun-shengshi.json",
+      "tags": [
+        "2025真题",
+        "省市卷",
+        "3材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2025/申论-省市卷.md（3篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2024-xingce",
+      "title": "2024年福建省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2024 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2024,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2024-xingce.json",
+      "tags": [
+        "2024真题",
+        "统考",
+        "120题",
+        "含26图"
+      ],
+      "sourceNote": "提取自历年真题库 2024/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2024-shenlun-shengshi",
+      "title": "2024年公务员多省联考《申论》题（福建省市卷）",
+      "shortTitle": "2024 申论·省市卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2024,
+      "examType": "省市卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2024-shenlun-shengshi.json",
+      "tags": [
+        "2024真题",
+        "省市卷",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2024/申论-省市卷.md（4篇给定材料、4道大题，分值 10/20/30/40，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2024-shenlun-xianxiang",
+      "title": "2024年公务员多省联考《申论》题（福建县乡卷）",
+      "shortTitle": "2024 申论·县乡卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2024,
+      "examType": "县乡卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2024-shenlun-xianxiang.json",
+      "tags": [
+        "2024真题",
+        "县乡卷",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2024/申论-县乡卷.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2024-shenlun-zhifa",
+      "title": "2024年公务员多省联考《申论》题（福建行政执法卷）",
+      "shortTitle": "2024 申论·行政执法",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2024,
+      "examType": "行政执法",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2024-shenlun-zhifa.json",
+      "tags": [
+        "2024真题",
+        "行政执法",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2024/申论-行政执法.md（4篇给定材料、4道大题，分值 15/15/25/45，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2023-xingce",
+      "title": "2023年福建省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2023 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2023,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2023-xingce.json",
+      "tags": [
+        "2023真题",
+        "统考",
+        "120题",
+        "含24图"
+      ],
+      "sourceNote": "提取自历年真题库 2023/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2023-shenlun-shengshi",
+      "title": "2023年公务员多省联考《申论》题（福建省市卷）",
+      "shortTitle": "2023 申论·省市卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2023,
+      "examType": "省市卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2023-shenlun-shengshi.json",
+      "tags": [
+        "2023真题",
+        "省市卷",
+        "5材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2023/申论-省市卷.md（5篇给定材料、4道大题，分值 15/15/25/45，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2023-shenlun-xianxiang",
+      "title": "2023年公务员多省联考《申论》题（福建县乡卷）",
+      "shortTitle": "2023 申论·县乡卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2023,
+      "examType": "县乡卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2023-shenlun-xianxiang.json",
+      "tags": [
+        "2023真题",
+        "县乡卷",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2023/申论-县乡卷.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2023-shenlun-zhifa",
+      "title": "2023年公务员多省联考《申论》题（福建行政执法卷）",
+      "shortTitle": "2023 申论·行政执法",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2023,
+      "examType": "行政执法",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2023-shenlun-zhifa.json",
+      "tags": [
+        "2023真题",
+        "行政执法",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2023/申论-行政执法.md（4篇给定材料、4道大题，分值 15/15/30/40，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2022-xingce",
+      "title": "2022年福建省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2022 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2022,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2022-xingce.json",
+      "tags": [
+        "2022真题",
+        "统考",
+        "120题",
+        "含28图"
+      ],
+      "sourceNote": "提取自历年真题库 2022/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2022-shenlun-shengshi",
+      "title": "2022年公务员多省联考《申论》题（福建省市卷）",
+      "shortTitle": "2022 申论·省市卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2022,
+      "examType": "省市卷",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2022-shenlun-shengshi.json",
+      "tags": [
+        "2022真题",
+        "省市卷",
+        "4材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2022/申论-省市卷.md（4篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2022-shenlun-xianxiang",
+      "title": "2022年公务员多省联考《申论》题（福建县乡卷）",
+      "shortTitle": "2022 申论·县乡卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2022,
+      "examType": "县乡卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2022-shenlun-xianxiang.json",
+      "tags": [
+        "2022真题",
+        "县乡卷",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2022/申论-县乡卷.md（4篇给定材料、4道大题，分值 20/20/25/35，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2022-shenlun-zhifa",
+      "title": "2022年公务员多省联考《申论》题（福建行政执法卷）",
+      "shortTitle": "2022 申论·行政执法",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2022,
+      "examType": "行政执法",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2022-shenlun-zhifa.json",
+      "tags": [
+        "2022真题",
+        "行政执法",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2022/申论-行政执法.md（4篇给定材料、4道大题，分值 20/20/25/35，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2021-xingce",
+      "title": "2021年福建省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2021 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2021,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2021-xingce.json",
+      "tags": [
+        "2021真题",
+        "统考",
+        "120题",
+        "含20图"
+      ],
+      "sourceNote": "提取自历年真题库 2021/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2021-shenlun-xianji",
+      "title": "2021年公务员多省联考《申论》题（福建县级卷）",
+      "shortTitle": "2021 申论·县级卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2021,
+      "examType": "县级卷",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2021-shenlun-xianji.json",
+      "tags": [
+        "2021真题",
+        "县级卷",
+        "5材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2021/申论-县级卷.md（5篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2021-shenlun-xiangzhen",
+      "title": "2021年公务员多省联考《申论》题（福建乡镇卷）",
+      "shortTitle": "2021 申论·乡镇卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2021,
+      "examType": "乡镇卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2021-shenlun-xiangzhen.json",
+      "tags": [
+        "2021真题",
+        "乡镇卷",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2021/申论-乡镇卷.md（4篇给定材料、4道大题，分值 15/25/25/35，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2020-xingce",
+      "title": "2020年福建省公务员考试《行测》试题（网友回忆版）",
+      "shortTitle": "2020 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2020,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2020-xingce.json",
+      "tags": [
+        "2020真题",
+        "统考",
+        "120题",
+        "含16图"
+      ],
+      "sourceNote": "提取自历年真题库 2020/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2020-shenlun-xianji",
+      "title": "2020年0725公务员多省联考《申论》题（福建县级卷）",
+      "shortTitle": "2020 申论·县级卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2020,
+      "examType": "县级卷",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2020-shenlun-xianji.json",
+      "tags": [
+        "2020真题",
+        "县级卷",
+        "5材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2020/申论-县级卷.md（5篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2020-shenlun-xiangzhen",
+      "title": "2020年0725公务员多省联考《申论》题（福建乡镇卷）",
+      "shortTitle": "2020 申论·乡镇卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2020,
+      "examType": "乡镇卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2020-shenlun-xiangzhen.json",
+      "tags": [
+        "2020真题",
+        "乡镇卷",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2020/申论-乡镇卷.md（4篇给定材料、4道大题，分值 15/25/25/35，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2019-xingce",
+      "title": "2019年420联考《行测》题（福建卷）（网友回忆版）",
+      "shortTitle": "2019 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2019,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2019-xingce.json",
+      "tags": [
+        "2019真题",
+        "统考",
+        "120题",
+        "含15图"
+      ],
+      "sourceNote": "提取自历年真题库 2019/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2019-xingce-xuandiaosheng",
+      "title": "2019年福建省选调生考试《行政职业能力测验》",
+      "shortTitle": "2019 行测·选调生",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2019,
+      "examType": "选调生",
+      "questionCount": 110,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2019-xingce-xuandiaosheng.json",
+      "tags": [
+        "2019真题",
+        "选调生",
+        "110题",
+        "含16图"
+      ],
+      "sourceNote": "提取自历年真题库 2019/行测-选调生.md（5大模块、110题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2019-shenlun-xianji",
+      "title": "2019年公务员多省联考《申论》题（福建县级卷）",
+      "shortTitle": "2019 申论·县级卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2019,
+      "examType": "县级卷",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2019-shenlun-xianji.json",
+      "tags": [
+        "2019真题",
+        "县级卷",
+        "5材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2019/申论-县级卷.md（5篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2019-shenlun-xiangzhen",
+      "title": "2019年公务员多省联考《申论》题（福建乡镇卷）",
+      "shortTitle": "2019 申论·乡镇卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2019,
+      "examType": "乡镇卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2019-shenlun-xiangzhen.json",
+      "tags": [
+        "2019真题",
+        "乡镇卷",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2019/申论-乡镇卷.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2018-xingce",
+      "title": "2018年421联考《行测》题（福建卷）（网友回忆版）",
+      "shortTitle": "2018 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2018,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2018-xingce.json",
+      "tags": [
+        "2018真题",
+        "统考",
+        "120题",
+        "含19图"
+      ],
+      "sourceNote": "提取自历年真题库 2018/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2018-xingce-xuandiaosheng",
+      "title": "2018年福建省选调生考试《行政职业能力测验》",
+      "shortTitle": "2018 行测·选调生",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2018,
+      "examType": "选调生",
+      "questionCount": 110,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2018-xingce-xuandiaosheng.json",
+      "tags": [
+        "2018真题",
+        "选调生",
+        "110题",
+        "含20图"
+      ],
+      "sourceNote": "提取自历年真题库 2018/行测-选调生.md（5大模块、110题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2018-shenlun-xianji",
+      "title": "2018年公务员多省联考《申论》题（福建县级卷）",
+      "shortTitle": "2018 申论·县级卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2018,
+      "examType": "县级卷",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2018-shenlun-xianji.json",
+      "tags": [
+        "2018真题",
+        "县级卷",
+        "5材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2018/申论-县级卷.md（5篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2018-shenlun-xiangzhen",
+      "title": "2018年公务员多省联考《申论》题（福建乡镇卷）",
+      "shortTitle": "2018 申论·乡镇卷",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2018,
+      "examType": "乡镇卷",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2018-shenlun-xiangzhen.json",
+      "tags": [
+        "2018真题",
+        "乡镇卷",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2018/申论-乡镇卷.md（4篇给定材料、4道大题，分值 15/20/30/35，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2017-xingce",
+      "title": "2017年422联考《行测》题（福建卷）",
+      "shortTitle": "2017 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2017,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2017-xingce.json",
+      "tags": [
+        "2017真题",
+        "统考",
+        "120题",
+        "含16图"
+      ],
+      "sourceNote": "提取自历年真题库 2017/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2017-xingce-xuandiaosheng",
+      "title": "2017年福建省选调生考试《行政职业能力测验》",
+      "shortTitle": "2017 行测·选调生",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2017,
+      "examType": "选调生",
+      "questionCount": 110,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2017-xingce-xuandiaosheng.json",
+      "tags": [
+        "2017真题",
+        "选调生",
+        "110题",
+        "含14图"
+      ],
+      "sourceNote": "提取自历年真题库 2017/行测-选调生.md（5大模块、110题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2017-shenlun",
+      "title": "2017年公务员多省联考《申论》题（福建卷）",
+      "shortTitle": "2017 福建申论",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2017,
+      "examType": "统考",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2017-shenlun.json",
+      "tags": [
+        "2017真题",
+        "统考",
+        "6材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2017/申论-统考.md（6篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2016-xingce",
+      "title": "2016年423联考《行测》题（福建卷）",
+      "shortTitle": "2016 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2016,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2016-xingce.json",
+      "tags": [
+        "2016真题",
+        "统考",
+        "120题",
+        "含18图"
+      ],
+      "sourceNote": "提取自历年真题库 2016/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2016-shenlun",
+      "title": "2016年公务员多省联考《申论》题（福建卷）",
+      "shortTitle": "2016 福建申论",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2016,
+      "examType": "统考",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2016-shenlun.json",
+      "tags": [
+        "2016真题",
+        "统考",
+        "6材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2016/申论-统考.md（6篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2015-xingce",
+      "title": "2015年425联考《行测》题（福建卷）",
+      "shortTitle": "2015 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2015,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2015-xingce.json",
+      "tags": [
+        "2015真题",
+        "统考",
+        "120题",
+        "含14图"
+      ],
+      "sourceNote": "提取自历年真题库 2015/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2015-shenlun",
+      "title": "2015年公务员多省联考《申论》题（福建卷）",
+      "shortTitle": "2015 福建申论",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2015,
+      "examType": "统考",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2015-shenlun.json",
+      "tags": [
+        "2015真题",
+        "统考",
+        "7材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2015/申论-统考.md（7篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2014-xingce",
+      "title": "2014年412联考《行测》题（福建卷）",
+      "shortTitle": "2014 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2014,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2014-xingce.json",
+      "tags": [
+        "2014真题",
+        "统考",
+        "120题",
+        "含13图"
+      ],
+      "sourceNote": "提取自历年真题库 2014/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2014-shenlun",
+      "title": "2014年公务员多省联考《申论》题（福建卷）",
+      "shortTitle": "2014 福建申论",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2014,
+      "examType": "统考",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2014-shenlun.json",
+      "tags": [
+        "2014真题",
+        "统考",
+        "5材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2014/申论-统考.md（5篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2013-xingce",
+      "title": "2013年413联考《行测》题（辽宁/湖南/湖北/安徽/四川/福建/云南/黑龙江/江西/广西/贵州/海南/内蒙古/山西/重庆/宁夏/西藏）",
+      "shortTitle": "2013 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2013,
+      "examType": "统考",
+      "questionCount": 154,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2013-xingce.json",
+      "tags": [
+        "2013真题",
+        "统考",
+        "154题",
+        "含20图"
+      ],
+      "sourceNote": "提取自历年真题库 2013/行测-统考.md（5大模块、154题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2012-xingce-lk421",
+      "title": "2012年421联考《行测》题（山西/辽宁/黑龙江/福建/湖北/ 湖南/广西/海南/四川/重庆/ 云南/ 西藏/陕西/青海/宁夏/ 新疆兵团）",
+      "shortTitle": "2012 行测·联考421",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2012,
+      "examType": "联考421",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2012-xingce-lk421.json",
+      "tags": [
+        "2012真题",
+        "联考421",
+        "120题",
+        "含17图"
+      ],
+      "sourceNote": "提取自历年真题库 2012/行测-联考421.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2012-xingce-lk915",
+      "title": "2012年915联考《行测》题（新疆/福建/重庆/河南）",
+      "shortTitle": "2012 行测·联考915",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2012,
+      "examType": "联考915",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2012-xingce-lk915.json",
+      "tags": [
+        "2012真题",
+        "联考915",
+        "120题",
+        "含14图"
+      ],
+      "sourceNote": "提取自历年真题库 2012/行测-联考915.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2012-shenlun-shangbannian",
+      "title": "2012年公务员多省联考《申论》题（福建上半年卷）",
+      "shortTitle": "2012 申论·上半年",
+      "subject": "shenlun",
+      "province": "福建",
+      "year": 2012,
+      "examType": "上半年",
+      "questionCount": 3,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/papers/fj-2012-shenlun-shangbannian.json",
+      "tags": [
+        "2012真题",
+        "上半年",
+        "6材料3大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2012/申论-上半年.md（6篇给定材料、3道大题，分值 20/30/50，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2011-xingce",
+      "title": "2011年917联考《行测》题（河南/福建/甘肃/重庆/新疆兵团）",
+      "shortTitle": "2011 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2011,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2011-xingce.json",
+      "tags": [
+        "2011真题",
+        "统考",
+        "120题",
+        "含17图"
+      ],
+      "sourceNote": "提取自历年真题库 2011/行测-统考.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2010-xingce-chunji",
+      "title": "2010年福建省公务员录用考试《行测》题（春季）",
+      "shortTitle": "2010 行测·春季",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2010,
+      "examType": "春季",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2010-xingce-chunji.json",
+      "tags": [
+        "2010真题",
+        "春季",
+        "120题",
+        "含13图"
+      ],
+      "sourceNote": "提取自历年真题库 2010/行测-春季.md（5大模块、120题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2010-xingce-lk918",
+      "title": "2010年918联考《行测》题（山西/河南/辽宁/福建/重庆/海南/青海/宁夏/内蒙古/陕西/西藏）",
+      "shortTitle": "2010 行测·联考918",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2010,
+      "examType": "联考918",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2010-xingce-lk918.json",
+      "tags": [
+        "2010真题",
+        "联考918",
+        "120题",
+        "含14图"
+      ],
+      "sourceNote": "提取自历年真题库 2010/行测-联考918.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2009-xingce-chunji",
+      "title": "2009年福建省公务员录用考试《行测》题（春季）",
+      "shortTitle": "2009 行测·春季",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2009,
+      "examType": "春季",
+      "questionCount": 130,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2009-xingce-chunji.json",
+      "tags": [
+        "2009真题",
+        "春季",
+        "130题",
+        "含9图"
+      ],
+      "sourceNote": "提取自历年真题库 2009/行测-春季.md（5大模块、130题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2009-xingce-lk913",
+      "title": "2009年913联考《行测》题（辽宁/海南/重庆/福建）",
+      "shortTitle": "2009 行测·联考913",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2009,
+      "examType": "联考913",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2009-xingce-lk913.json",
+      "tags": [
+        "2009真题",
+        "联考913",
+        "120题",
+        "含10图"
+      ],
+      "sourceNote": "提取自历年真题库 2009/行测-联考913.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "fj-2008-xingce",
+      "title": "2008年福建省公务员录用考试《行测》题",
+      "shortTitle": "2008 福建行测",
+      "subject": "xingce",
+      "province": "福建",
+      "year": 2008,
+      "examType": "统考",
+      "questionCount": 130,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/papers/fj-2008-xingce.json",
+      "tags": [
+        "2008真题",
+        "统考",
+        "130题",
+        "含12图"
+      ],
+      "sourceNote": "提取自历年真题库 2008/行测-统考.md（5大模块、130题、3篇资料分析材料，附参考答案与解析）"
     }
   ]
 }

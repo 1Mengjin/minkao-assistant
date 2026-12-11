@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { DEFAULT_FJ_SECTIONS } from '../core/schema.js';
 import { ModuleAbilityBars, ScoreTrendChart } from '../components/Charts.jsx';
-import { EmptyState, SegmentedTabs, formatDateTime, formatDuration } from '../components/UI.jsx';
+import { EmptyState, RichContent, SegmentedTabs, formatDateTime, formatDuration, hasRichMarkup } from '../components/UI.jsx';
 import {
   IconArrowRight,
   IconBook,
   IconCheck,
   IconRefresh,
+  IconShuffle,
 } from '../components/Icons.jsx';
 
 export function ReviewView({
@@ -20,6 +21,7 @@ export function ReviewView({
   const [sectionFilter, setSectionFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('unmastered');
   const [expandedId, setExpandedId] = useState(null);
+  const [showAllHistory, setShowAllHistory] = useState(false);
 
   const submittedAttempts = useMemo(
     () => (attempts || []).filter((a) => a.status === 'submitted'),
@@ -156,10 +158,10 @@ export function ReviewView({
         <EmptyState
           icon={<IconBook size={20} />}
           title="还没有已交卷的作答记录"
-          description="先完成一套 2026 福建行测真题或模块专项，系统会自动绘制你的提分曲线与六大模块薄弱分布。"
+          description="先完成一套福建历年行测真题或题型乱序专项训练，系统会自动绘制你的提分曲线与六大模块薄弱分布。"
           action={
             <button type="button" className="btn btn-primary" onClick={onGoPractice}>
-              去刷 2026 福建真题
+              去题库开始刷题
             </button>
           }
         />
@@ -215,17 +217,33 @@ export function ReviewView({
             />
             <button
               type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={filteredWrong.length === 0}
+              onClick={() =>
+                onStartWrongBook({
+                  sectionId: sectionFilter,
+                  mastered: statusFilter === 'mastered' ? true : statusFilter === 'unmastered' ? false : undefined,
+                  shuffle: false,
+                })
+              }
+            >
+              <IconRefresh size={14} />
+              顺序重刷（{filteredWrong.length}）
+            </button>
+            <button
+              type="button"
               className="btn btn-primary btn-sm"
               disabled={filteredWrong.length === 0}
               onClick={() =>
                 onStartWrongBook({
                   sectionId: sectionFilter,
                   mastered: statusFilter === 'mastered' ? true : statusFilter === 'unmastered' ? false : undefined,
+                  shuffle: true,
                 })
               }
             >
-              <IconRefresh size={14} />
-              重刷当前错题（{filteredWrong.length}）
+              <IconShuffle size={14} />
+              乱序重刷错题（{filteredWrong.length}）
             </button>
           </div>
         </div>
@@ -283,6 +301,15 @@ export function ReviewView({
             {filteredWrong.map((item) => {
               const snap = item.questionSnapshot || {};
               const isOpen = expandedId === item.id;
+              const subType = item.subType || snap.subType || '';
+              const sourceYear = item.year || snap.year || '';
+              const sourceLabel = item.sourceShortTitle || snap.sourceShortTitle || item.paperTitle || '';
+              const imageList = Array.from(
+                new Set([
+                  ...(snap.img ? [snap.img] : []),
+                  ...(Array.isArray(snap.imgs) ? snap.imgs.filter(Boolean) : []),
+                ])
+              );
               return (
                 <div
                   key={item.id}
@@ -301,11 +328,13 @@ export function ReviewView({
                     >
                       <div className="row-wrap" style={{ marginBottom: 6 }}>
                         <span className="badge badge-neutral">{item.sectionName || '综合'}</span>
+                        {subType && <span className="badge badge-accent">{subType}</span>}
+                        {sourceYear && <span className="badge badge-neutral tabular">{sourceYear}年</span>}
                         <span className="badge badge-danger tabular">错 {item.wrongCount || 0} 次</span>
                         {item.isUncertain && <span className="badge badge-warn">曾存疑</span>}
                         {item.mastered && <span className="badge badge-success">已掌握</span>}
                         <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {item.paperTitle} · 第 {item.qid} 题
+                          {sourceLabel} · 第 {item.qid} 题
                         </span>
                       </div>
                       <div
@@ -342,9 +371,13 @@ export function ReviewView({
                         borderTop: '1px solid var(--border-subtle)',
                       }}
                     >
-                      {snap.img && (
-                        <div className="question-figure" style={{ margin: '4px 0' }}>
-                          <img src={snap.img} alt={`第 ${item.qid} 题配图`} />
+                      {imageList.length > 0 && (
+                        <div className="question-figures" style={{ margin: '4px 0' }}>
+                          {imageList.map((src, idx) => (
+                            <figure key={`${src}-${idx}`} className="question-figure">
+                              <img src={src} alt={`第 ${item.qid} 题配图 ${idx + 1}`} loading="lazy" />
+                            </figure>
+                          ))}
                         </div>
                       )}
                       <div className="stack-sm">
@@ -353,6 +386,7 @@ export function ReviewView({
                           if (!text) return null;
                           const isCorrect = item.correctAnswer === k;
                           const isUserWrong = item.lastWrongAnswer === k && !isCorrect;
+                          const renderRichOpt = snap.isHtmlOpts || hasRichMarkup(text);
                           return (
                             <div
                               key={k}
@@ -375,8 +409,8 @@ export function ReviewView({
                               }}
                             >
                               <strong>{k}. </strong>
-                              {snap.isHtmlOpts ? (
-                                <span dangerouslySetInnerHTML={{ __html: text }} />
+                              {renderRichOpt ? (
+                                <RichContent content={text} inline className="option-text" />
                               ) : (
                                 text
                               )}
@@ -388,8 +422,18 @@ export function ReviewView({
                         正确答案：<strong style={{ color: 'var(--color-success)' }}>{item.correctAnswer || '—'}</strong>
                         {' · '}上次作答：<strong style={{ color: 'var(--color-danger)' }}>{item.lastWrongAnswer || '未作答'}</strong>
                         {snap.analysis && (
-                          <div style={{ marginTop: 6, color: 'var(--text-primary)' }}>
-                            解析：{snap.analysis}
+                          <div className="question-analysis" style={{ marginTop: 8 }}>
+                            <strong style={{ color: 'var(--text-secondary)' }}>解析：</strong>
+                            <RichContent content={snap.analysis} />
+                          </div>
+                        )}
+                        {Array.isArray(snap.analysisImgs) && snap.analysisImgs.length > 0 && (
+                          <div className="question-figures" style={{ margin: '6px 0 0' }}>
+                            {snap.analysisImgs.filter(Boolean).map((src, idx) => (
+                              <figure key={`${src}-${idx}`} className="question-figure">
+                                <img src={src} alt={`第 ${item.qid} 题解析配图 ${idx + 1}`} loading="lazy" />
+                              </figure>
+                            ))}
                           </div>
                         )}
                       </div>
@@ -405,26 +449,34 @@ export function ReviewView({
       {/* 历史交卷流水 */}
       {submittedAttempts.length > 0 && (
         <section className="card stack-sm">
-          <h2 style={{ fontSize: 15.5, fontWeight: 620 }}>历史交卷记录</h2>
+          <div className="row-between">
+            <h2 style={{ fontSize: 15.5, fontWeight: 620 }}>历史交卷记录</h2>
+            <span className="badge badge-neutral tabular">共 {submittedAttempts.length} 次</span>
+          </div>
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>试卷</th>
-                  <th>科目</th>
+                  <th>试卷 / 专项</th>
+                  <th>类型</th>
                   <th>得分</th>
                   <th>用时</th>
                   <th>交卷时间</th>
                 </tr>
               </thead>
               <tbody>
-                {submittedAttempts.slice(0, 12).map((att) => (
+                {(showAllHistory ? submittedAttempts : submittedAttempts.slice(0, 12)).map((att) => (
                   <tr key={att.id}>
                     <td style={{ fontWeight: 550 }}>{att.paperTitle || att.paperId}</td>
                     <td>
-                      <span className="badge badge-neutral">
-                        {att.subject === 'shenlun' ? '申论' : '行测'}
-                      </span>
+                      <div className="row-wrap" style={{ gap: 4 }}>
+                        <span className="badge badge-neutral">
+                          {att.subject === 'shenlun' ? '申论' : '行测'}
+                        </span>
+                        {att.mode === 'topic' && <span className="badge badge-accent">专项训练</span>}
+                        {att.mode === 'wrongbook' && <span className="badge badge-warn">错题重刷</span>}
+                        {att.mode === 'module' && <span className="badge badge-accent">模块快刷</span>}
+                      </div>
                     </td>
                     <td className="tabular" style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
                       {typeof att.totalScore === 'number' ? `${att.totalScore.toFixed(1)} 分` : '—'}
@@ -438,6 +490,17 @@ export function ReviewView({
               </tbody>
             </table>
           </div>
+          {submittedAttempts.length > 12 && (
+            <div style={{ textAlign: 'center', paddingTop: 4 }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowAllHistory((v) => !v)}
+              >
+                {showAllHistory ? '收起历史记录' : `展开全部 ${submittedAttempts.length} 条记录`}
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>

@@ -6,8 +6,10 @@ import {
 import { normalizeAnswer } from '../core/schema.js';
 import {
   Modal,
+  RichContent,
   downloadTextFile,
   formatDuration,
+  hasRichMarkup,
 } from '../components/UI.jsx';
 import {
   IconAlert,
@@ -20,7 +22,34 @@ import {
   IconDownload,
   IconFlag,
   IconGrid,
+  IconShuffle,
 } from '../components/Icons.jsx';
+
+function formatQuestionSource(q) {
+  if (!q) return '';
+  const base =
+    q.sourceShortTitle ||
+    (q.year ? `${q.year} 福建行测` : '') ||
+    q.sourcePaperTitle ||
+    '';
+  const qidText = q.sourceQid !== undefined && q.sourceQid !== null && q.sourceQid !== '' ? `第${q.sourceQid}题` : '';
+  if (base && qidText) return `${base} · ${qidText}`;
+  return base || qidText;
+}
+
+function collectQuestionImages(q) {
+  if (!q) return [];
+  const list = [];
+  if (typeof q.img === 'string' && q.img.trim()) list.push(q.img.trim());
+  if (Array.isArray(q.imgs)) {
+    for (const src of q.imgs) {
+      if (typeof src === 'string' && src.trim() && !list.includes(src.trim())) {
+        list.push(src.trim());
+      }
+    }
+  }
+  return list;
+}
 
 export function XingcePracticeView({
   paper,
@@ -29,6 +58,7 @@ export function XingcePracticeView({
   onSaveDraft,
   onSubmitPaper,
   onExit,
+  onRestartTopic,
   onJumpToKaoqing,
   onNotify,
 }) {
@@ -117,9 +147,17 @@ export function XingcePracticeView({
     currentQidRef.current = currentQuestion?.id;
   }, [currentQuestion?.id]);
 
-  // 自动防抖保存草稿（后台静默，不打扰用户）
+  const isTopicMode = paper?.mode === 'topic';
+  const isShuffledSession =
+    paper?.orderMode === 'shuffle' ||
+    paper?.topicConfig?.order === 'shuffle' ||
+    paper?.isShuffled === true;
+
+  // 自动防抖保存草稿（后台静默，不打扰用户；虚拟乱序专项仅在有作答时保存并附带 topicConfig）
   useEffect(() => {
     if (mode !== 'practice' || !paper?.id) return undefined;
+    const hasAnyInput = Object.keys(answers).length > 0 || Object.keys(uncertain).length > 0;
+    if (paper.isVirtual && !hasAnyInput) return undefined;
     const timer = setTimeout(() => {
       onSaveDraft({
         id: attemptId,
@@ -127,6 +165,8 @@ export function XingcePracticeView({
         paperTitle: paper.title,
         subject: 'xingce',
         mode: paper.mode || 'full',
+        orderMode: paper.orderMode || null,
+        topicConfig: paper.topicConfig || null,
         status: 'draft',
         startedAt,
         elapsedSeconds,
@@ -136,7 +176,7 @@ export function XingcePracticeView({
       });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [answers, uncertain, mode, attemptId, paper?.id, paper?.title, paper?.mode, startedAt]);
+  }, [answers, uncertain, mode, attemptId, paper?.id, paper?.title, paper?.mode, paper?.orderMode, paper?.topicConfig, paper?.isVirtual, startedAt]);
 
   const goToIndex = useCallback(
     (idx) => {
@@ -243,6 +283,10 @@ export function XingcePracticeView({
   const currentMaterial = useMemo(() => {
     if (!currentQuestion) return null;
     if (currentQuestion._material) return currentQuestion._material;
+    if (currentQuestion.materialId) {
+      const byId = materials.find((m) => m.id === currentQuestion.materialId);
+      if (byId) return byId;
+    }
     const qNum = Number(currentQuestion.id);
     if (Number.isNaN(qNum)) return null;
     return (
@@ -251,6 +295,9 @@ export function XingcePracticeView({
       ) || null
     );
   }, [materials, currentQuestion]);
+
+  const currentImages = useMemo(() => collectQuestionImages(currentQuestion), [currentQuestion]);
+  const currentSourceLabel = useMemo(() => formatQuestionSource(currentQuestion), [currentQuestion]);
 
   const groupedSections = useMemo(() => {
     if (!sections || sections.length === 0) {
@@ -286,6 +333,8 @@ export function XingcePracticeView({
         paperTitle: paper.title,
         subject: 'xingce',
         mode: paper.mode || 'full',
+        orderMode: paper.orderMode || null,
+        topicConfig: paper.topicConfig || null,
         status: 'submitted',
         startedAt,
         submittedAt: Date.now(),
@@ -381,6 +430,16 @@ export function XingcePracticeView({
               <span className="practice-title">{paper.shortTitle || paper.title} · 诊断报告</span>
             </div>
             <div className="practice-actions">
+              {isTopicMode && typeof onRestartTopic === 'function' && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onRestartTopic(paper)}
+                >
+                  <IconShuffle size={14} />
+                  换一批乱序再刷
+                </button>
+              )}
               <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportMd} aria-label="导出 Markdown 诊断报告">
                 <IconDownload size={14} />
                 <span className="hide-on-mobile">导出 .md</span>
@@ -411,6 +470,16 @@ export function XingcePracticeView({
                 </p>
               </div>
               <div className="row-wrap">
+                {isTopicMode && typeof onRestartTopic === 'function' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => onRestartTopic(paper)}
+                  >
+                    <IconShuffle size={15} />
+                    换一批乱序再刷
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -423,7 +492,7 @@ export function XingcePracticeView({
                 </button>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className={`btn ${isTopicMode ? 'btn-secondary' : 'btn-primary'}`}
                   onClick={() => onJumpToKaoqing({ xingceScore: analysis.weightedScore })}
                 >
                   去福建考情定位选岗
@@ -671,6 +740,12 @@ export function XingcePracticeView({
               {mode === 'review' ? '回报告' : '退出'}
             </button>
             <span className="practice-title">{paper.shortTitle || paper.title}</span>
+            {isShuffledSession && (
+              <span className="badge badge-accent hide-on-mobile">
+                <IconShuffle size={11} />
+                乱序训练
+              </span>
+            )}
           </div>
 
           <div className="practice-actions">
@@ -735,6 +810,12 @@ export function XingcePracticeView({
                   </span>
                 </span>
                 {currentSection && <span className="badge badge-neutral">{currentSection.name}</span>}
+                {currentQuestion.subType && (
+                  <span className="badge badge-accent">{currentQuestion.subType}</span>
+                )}
+                {(isTopicMode || paper?.mode === 'wrongbook') && currentSourceLabel && (
+                  <span className="badge badge-neutral tabular">{currentSourceLabel}</span>
+                )}
                 {mode === 'review' && currentQuestion.disputed && (
                   <span className="badge badge-warn">争议题</span>
                 )}
@@ -771,23 +852,47 @@ export function XingcePracticeView({
                   </div>
                 )}
                 {currentMaterial.html ? (
-                  <div dangerouslySetInnerHTML={{ __html: currentMaterial.html }} />
+                  <RichContent content={currentMaterial.html} />
                 ) : (
-                  <div style={{ whiteSpace: 'pre-wrap' }}>
-                    {currentMaterial.content || (currentMaterial.paragraphs || []).join('\n\n')}
-                  </div>
+                  <RichContent content={currentMaterial.content || (currentMaterial.paragraphs || []).join('\n\n')} />
                 )}
+                {(() => {
+                  const matImgs = collectQuestionImages(currentMaterial);
+                  if (matImgs.length === 0) return null;
+                  return (
+                    <div className="question-figures" style={{ margin: '8px 0 0' }}>
+                      {matImgs.map((src, idx) => (
+                        <figure key={`${src}-${idx}`} className="question-figure">
+                          <img src={src} alt={`${currentMaterial.title || '材料'}配图 ${idx + 1}`} loading="lazy" />
+                        </figure>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
             {/* 题干 */}
-            <div className="question-stem">{currentQuestion.stem}</div>
+            {hasRichMarkup(currentQuestion.stem) ? (
+              <RichContent content={currentQuestion.stem} className="question-stem" />
+            ) : (
+              <div className="question-stem">{currentQuestion.stem}</div>
+            )}
 
-            {/* 图形推理 / 资料分析配图 */}
-            {currentQuestion.img && (
+            {/* 图形推理 / 资料分析配图（兼容单图 img 与多图 imgs[]） */}
+            {currentImages.length === 1 && (
               <figure className="question-figure">
-                <img src={currentQuestion.img} alt={`第 ${currentQuestion.id} 题配图`} />
+                <img src={currentImages[0]} alt={`第 ${currentQuestion.id} 题配图`} loading="lazy" />
               </figure>
+            )}
+            {currentImages.length > 1 && (
+              <div className="question-figures">
+                {currentImages.map((src, idx) => (
+                  <figure key={`${src}-${idx}`} className="question-figure">
+                    <img src={src} alt={`第 ${currentQuestion.id} 题配图 ${idx + 1}`} loading="lazy" />
+                  </figure>
+                ))}
+              </div>
             )}
 
             {/* A/B/C/D 选项 */}
@@ -798,6 +903,7 @@ export function XingcePracticeView({
                 const isSelected = userAns === letter;
                 const isCorrectOpt = mode === 'review' && correctAns === letter;
                 const isWrongOpt = mode === 'review' && isSelected && correctAns && letter !== correctAns;
+                const renderRichOpt = Boolean(currentQuestion.isHtmlOpts) || hasRichMarkup(text);
 
                 let cls = 'option-item';
                 if (isCorrectOpt) cls += ' is-correct';
@@ -815,8 +921,8 @@ export function XingcePracticeView({
                   >
                     <span className="option-key">{letter}</span>
                     <span className="option-text">
-                      {currentQuestion.isHtmlOpts ? (
-                        <span dangerouslySetInnerHTML={{ __html: text }} />
+                      {renderRichOpt ? (
+                        <RichContent content={text} inline />
                       ) : (
                         text
                       )}
@@ -858,15 +964,25 @@ export function XingcePracticeView({
                         争议备选：{currentQuestion.altAnswers.join(' / ')}
                       </span>
                     )}
+                    {currentQuestion.knowledgePoint && (
+                      <span className="badge badge-neutral">考点：{currentQuestion.knowledgePoint}</span>
+                    )}
                   </div>
                   <span className="field-hint tabular">
                     本题耗时 {Number(questionTimes[currentQuestion.id]) || 0} 秒
                   </span>
                 </div>
                 {currentQuestion.analysis && (
-                  <p style={{ fontSize: 13.5, color: 'var(--text-primary)', lineHeight: 1.7 }}>
-                    {currentQuestion.analysis}
-                  </p>
+                  <RichContent content={currentQuestion.analysis} className="question-analysis" />
+                )}
+                {Array.isArray(currentQuestion.analysisImgs) && currentQuestion.analysisImgs.length > 0 && (
+                  <div className="question-figures" style={{ margin: '6px 0 0' }}>
+                    {currentQuestion.analysisImgs.filter(Boolean).map((src, idx) => (
+                      <figure key={`${src}-${idx}`} className="question-figure">
+                        <img src={src} alt={`第 ${currentQuestion.id} 题解析配图 ${idx + 1}`} loading="lazy" />
+                      </figure>
+                    ))}
+                  </div>
                 )}
               </div>
             )}

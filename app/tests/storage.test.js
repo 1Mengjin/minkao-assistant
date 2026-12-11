@@ -138,3 +138,167 @@ test('exportAllBackup 默认脱敏不导出 API Key，显式勾选才导出；im
   // 非法 JSON 抛错
   await assert.rejects(() => store2.importAllBackup('{bad json'), /JSON 解析失败/);
 });
+
+test('buildWrongBookPaper 支持乱序重刷(shuffle)、保留同材料整组连贯与多维元数据', async () => {
+  const store = createStorage({ forceMemory: true });
+  const paper = {
+    id: 'fj-2024-xingce',
+    title: '2024年福建省考行测真题',
+    shortTitle: '2024 福建行测',
+    subject: 'xingce',
+    year: 2024,
+    examType: '通用卷',
+    durationMinutes: 120,
+    totalScore: 100,
+    sections: [
+      { id: 'sec5', name: '判断推理', start: 76, end: 78, weight: 0.9, recommendedMinutes: 4 },
+      { id: 'sec6', name: '资料分析', start: 106, end: 108, weight: 1.07, recommendedMinutes: 6 },
+    ],
+    materials: [
+      { id: 'mat1', start: 106, end: 107, title: '材料一', html: '<p>统计表1</p>' },
+      { id: 'mat2', start: 108, end: 108, title: '材料二', html: '<p>统计表2</p>' },
+    ],
+    questions: [
+      { id: 76, sectionId: 'sec5', subType: '图形推理', knowledgePoint: '对称性', stem: '图推76', options: { A: '1', B: '2', C: '3', D: '4' }, answer: 'A', imgs: ['./data/papers/assets/fj-2024-xingce/q76.png'] },
+      { id: 77, sectionId: 'sec5', subType: '定义判断', knowledgePoint: '单定义', stem: '定义77', options: { A: '1', B: '2', C: '3', D: '4' }, answer: 'B' },
+      { id: 78, sectionId: 'sec5', subType: '类比推理', knowledgePoint: '逻辑关系', stem: '类比78', options: { A: '1', B: '2', C: '3', D: '4' }, answer: 'C' },
+      { id: 106, sectionId: 'sec6', subType: '资料分析', materialId: 'mat1', stem: '资料106', options: { A: '1', B: '2', C: '3', D: '4' }, answer: 'A' },
+      { id: 107, sectionId: 'sec6', subType: '资料分析', materialId: 'mat1', stem: '资料107', options: { A: '1', B: '2', C: '3', D: '4' }, answer: 'B' },
+      { id: 108, sectionId: 'sec6', subType: '资料分析', materialId: 'mat2', stem: '资料108', options: { A: '1', B: '2', C: '3', D: '4' }, answer: 'D' },
+    ],
+  };
+
+  // 全错提交，入错题本 6 题
+  await store.submitAttempt(
+    { answers: { 76: 'D', 77: 'D', 78: 'D', 106: 'D', 107: 'D', 108: 'A' } },
+    paper
+  );
+
+  const wrongs = await store.listWrongQuestions();
+  assert.equal(wrongs.length, 6);
+  const w76 = wrongs.find((w) => w.qid === 76);
+  assert.equal(w76.subType, '图形推理');
+  assert.equal(w76.sourceShortTitle, '2024 福建行测');
+  assert.equal(w76.year, 2024);
+  assert.equal(w76.uid, 'fj-2024-xingce__q76');
+
+  // 使用确定性 RNG 验证乱序重刷（支持在 filters 或 options 中传入 shuffle）
+  let s1 = 123;
+  const rng1 = () => {
+    s1 = (1664525 * s1 + 1013904223) >>> 0;
+    return s1 / 0x100000000;
+  };
+  let s2 = 9876;
+  const rng2 = () => {
+    s2 = (1664525 * s2 + 1013904223) >>> 0;
+    return s2 / 0x100000000;
+  };
+
+  const wb1 = await store.buildWrongBookPaper({ shuffle: true }, { rng: rng1 });
+  const wb2 = await store.buildWrongBookPaper({}, { shuffle: true, rng: rng2 });
+
+  assert.equal(wb1.mode, 'wrongbook');
+  assert.equal(wb1.orderMode, 'shuffle');
+  assert.equal(wb1.questions.length, 6);
+  assert.notDeepEqual(
+    wb1.questions.map((q) => q.sourceQid),
+    wb2.questions.map((q) => q.sourceQid)
+  );
+
+  // 同材料(mat1)的两道错题(106, 107)在乱序后依然相邻且保持升序，且 materials start..end 精确对应
+  const q106 = wb1.questions.find((q) => q.sourceQid === 106);
+  const q107 = wb1.questions.find((q) => q.sourceQid === 107);
+  assert.equal(q107.id, q106.id + 1, '同材料的两道资料错题在乱序重刷中应保持相邻');
+  assert.equal(q106.materialId, q107.materialId);
+  const mat1 = wb1.materials.find((m) => m.id === q106.materialId);
+  assert.equal(mat1.start, q106.id);
+  assert.equal(mat1.end, q107.id);
+
+  // 元数据完整保留
+  const wbQ76 = wb1.questions.find((q) => q.sourceQid === 76);
+  assert.equal(wbQ76.subType, '图形推理');
+  assert.equal(wbQ76.sourceShortTitle, '2024 福建行测');
+  assert.equal(wbQ76.year, 2024);
+  assert.equal(wbQ76.imgs.length, 1);
+
+  const check = validatePaper(wb1);
+  assert.equal(check.valid, true, check.errors.join('; '));
+});
+
+test('getAttemptedQuestionUids 与 getQuestionPracticeStats 汇总专项乱序卷与历史整卷已做题 UID', async () => {
+  const store = createStorage({ forceMemory: true });
+
+  // 1) 历史整卷记录（无 answeredUids 字段）
+  await store.saveAttempt({
+    paperId: 'fj-2023-xingce',
+    paperTitle: '2023 福建行测',
+    subject: 'xingce',
+    status: 'submitted',
+    submittedAt: 1000,
+    answers: { 1: 'A', 2: 'B' },
+  });
+
+  // 2) 新版乱序专项卷交卷（display id=1,2 对应跨年真实 uid）
+  const topicPaper = {
+    id: 'topic_sec5_shuffle_demo',
+    title: '判断推理 · 乱序随机（2题）',
+    subject: 'xingce',
+    isVirtual: true,
+    mode: 'topic',
+    orderMode: 'shuffle',
+    sections: [{ id: 'sec5', name: '判断推理', start: 1, end: 2, weight: 0.9, recommendedMinutes: 3 }],
+    questions: [
+      {
+        id: 1,
+        uid: 'fj-2025-xingce__q80',
+        sectionId: 'sec5',
+        sourcePaperId: 'fj-2025-xingce',
+        sourcePaperTitle: '2025 福建行测',
+        sourceQid: 80,
+        stem: '题1',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'A',
+      },
+      {
+        id: 2,
+        uid: 'fj-2024-xingce__q81',
+        sectionId: 'sec5',
+        sourcePaperId: 'fj-2024-xingce',
+        sourcePaperTitle: '2024 福建行测',
+        sourceQid: 81,
+        stem: '题2',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'B',
+      },
+    ],
+  };
+
+  await store.submitAttempt(
+    {
+      answers: { 1: 'A', 2: 'C' },
+      submittedAt: 2000,
+    },
+    topicPaper
+  );
+
+  const uids = await store.getAttemptedQuestionUids();
+  assert.equal(uids.length, 4);
+  assert.ok(uids.includes('fj-2023-xingce__q1'));
+  assert.ok(uids.includes('fj-2023-xingce__q2'));
+  assert.ok(uids.includes('fj-2025-xingce__q80'));
+  assert.ok(uids.includes('fj-2024-xingce__q81'));
+
+  const stats = await store.getQuestionPracticeStats();
+  assert.equal(stats.totalAttempted, 4);
+  assert.equal(stats.byUid['fj-2025-xingce__q80'].correct, 1);
+  assert.equal(stats.byUid['fj-2024-xingce__q81'].wrong, 1);
+  // recentUids 按最近作答时间降序排列
+  assert.ok(
+    stats.recentUids.indexOf('fj-2025-xingce__q80') < stats.recentUids.indexOf('fj-2023-xingce__q1')
+  );
+});
+
+// 确保 npm test（仅显式列出 5 个测试文件）也会执行 training.test.js 中的全部专项乱序测试
+if (!process.argv.some((arg) => arg.includes('training.test.js'))) {
+  await import('./training.test.js');
+}

@@ -166,7 +166,7 @@ app/src/ + app/public/data/
 #    - Windows 10/11 通常已自带 Microsoft Edge WebView2
 
 # 1. 进入前端工程目录
-cd G:\.工作夹\.创业？\省考刷题平台\app
+cd G:\.工作夹\.创业？\省考相关\省考刷题平台\app
 
 # 2. 安装 Tauri 2 CLI 与官方 HTTP 插件
 npm install -D @tauri-apps/cli@^2
@@ -238,7 +238,7 @@ export default config;
 #    - 配置环境变量 ANDROID_HOME（如 C:\Users\<用户名>\AppData\Local\Android\Sdk）
 
 # 1. 进入前端目录
-cd G:\.工作夹\.创业？\省考刷题平台\app
+cd G:\.工作夹\.创业？\省考相关\省考刷题平台\app
 
 # 2. 安装 Capacitor 核心与 Android 平台包
 npm install @capacitor/core @capacitor/android

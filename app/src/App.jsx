@@ -5,6 +5,7 @@ import {
   clearByokKey,
   deleteCustomPaper,
   exportAllBackup,
+  getAttemptedQuestionUids,
   getLatestDraft,
   getSettings,
   importAllBackup,
@@ -19,6 +20,7 @@ import {
   storage,
   submitAttempt,
 } from './core/storage.js';
+import { buildTopicPracticePaper } from './core/training.js';
 import { HomeView } from './views/HomeView.jsx';
 import { XingcePracticeView } from './views/XingcePracticeView.jsx';
 import { ShenlunPracticeView } from './views/ShenlunPracticeView.jsx';
@@ -51,10 +53,15 @@ export function App() {
   const [activeTab, setActiveTab] = useState('practice');
   const [importOpen, setImportOpen] = useState(false);
 
-  // 内置题库与考情数据状态
+  // 内置题库、跨年专项题库索引与考情数据状态
   const [builtInPapers, setBuiltInPapers] = useState([]);
   const [papersLoading, setPapersLoading] = useState(true);
   const [papersError, setPapersError] = useState('');
+
+  const [banksIndex, setBanksIndex] = useState(null);
+  const [banksLoading, setBanksLoading] = useState(true);
+  const [banksError, setBanksError] = useState('');
+  const [startingTopic, setStartingTopic] = useState(false);
 
   const [kaoqingData, setKaoqingData] = useState(null);
   const [kaoqingLoading, setKaoqingLoading] = useState(false);
@@ -73,9 +80,11 @@ export function App() {
   // 从诊断报告带入考情页的临时分数
   const [kaoqingScoreOverride, setKaoqingScoreOverride] = useState(null);
 
-  // 轻提示队列
+  // 轻提示队列与缓存
   const [toasts, setToasts] = useState([]);
   const paperCacheRef = useRef(new Map());
+  const bankCacheRef = useRef(new Map());
+  const virtualPaperCacheRef = useRef(new Map());
 
   // 桌面端顶部导航滑动指示器
   const navListRef = useRef(null);
@@ -149,6 +158,40 @@ export function App() {
     }
   }, []);
 
+  // 加载跨年题型专项题库索引
+  const loadBanksIndex = useCallback(async () => {
+    setBanksLoading(true);
+    setBanksError('');
+    try {
+      const res = await fetch('./data/banks/index.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      setBanksIndex(json);
+    } catch (err) {
+      setBanksError(`无法读取跨年专项题库索引（${err.message}）`);
+    } finally {
+      setBanksLoading(false);
+    }
+  }, []);
+
+  // 按需加载并缓存模块题库 banks/sec*.json
+  const loadModuleBank = useCallback(
+    async (sectionId) => {
+      if (!sectionId) throw new Error('缺少题库模块标识');
+      if (bankCacheRef.current.has(sectionId)) {
+        return bankCacheRef.current.get(sectionId);
+      }
+      const modMeta = (banksIndex?.modules || []).find((m) => m.id === sectionId);
+      const filePath = modMeta?.file || `data/banks/${sectionId}.json`;
+      const res = await fetch(resolveRelativeDataUrl(filePath));
+      if (!res.ok) throw new Error(`加载专项题库失败 (HTTP ${res.status})`);
+      const bankData = await res.json();
+      bankCacheRef.current.set(sectionId, bankData);
+      return bankData;
+    },
+    [banksIndex]
+  );
+
   // 按需加载福建考情数据
   const loadKaoqing = useCallback(async () => {
     setKaoqingLoading(true);
@@ -168,7 +211,8 @@ export function App() {
   useEffect(() => {
     refreshLocalState();
     loadPaperIndex();
-  }, [refreshLocalState, loadPaperIndex]);
+    loadBanksIndex();
+  }, [refreshLocalState, loadPaperIndex, loadBanksIndex]);
 
   useEffect(() => {
     if (activeTab === 'kaoqing' && !kaoqingData && !kaoqingLoading) {
@@ -213,80 +257,124 @@ export function App() {
     [openingPaperId, resolveFullPaper, notify]
   );
 
+  // 启动跨年份题型专项与乱序训练
+  const handleStartTopicPractice = useCallback(
+    async (config, { excludeUids = [] } = {}) => {
+      if (startingTopic) return;
+      setStartingTopic(true);
+      try {
+        const bankData = await loadModuleBank(config.sectionId);
+        const attemptedUids = config.prioritizeUnseen ? await getAttemptedQuestionUids() : [];
+
+        const buildOpts = {
+          sectionId: config.sectionId,
+          sectionName: config.sectionName || bankData.name,
+          subType: config.subType || 'all',
+          yearRange: config.yearRange || 'all',
+          count: Number(config.count) || 20,
+          order: config.order || 'shuffle',
+          prioritizeUnseen: Boolean(config.prioritizeUnseen),
+          attemptedUids,
+          excludeUids,
+        };
+
+        let virtualPaper = buildTopicPracticePaper(bankData, buildOpts);
+        if (!virtualPaper && excludeUids.length > 0) {
+          virtualPaper = buildTopicPracticePaper(bankData, { ...buildOpts, excludeUids: [] });
+          if (virtualPaper) {
+            notify('当前题池已完成一轮，已重新全量乱序抽题', 'info');
+          }
+        }
+
+        if (!virtualPaper) {
+          notify('当前筛选条件下暂无可用题目，请放宽年份或题型筛选', 'info');
+          return;
+        }
+
+        virtualPaperCacheRef.current.set(virtualPaper.id, virtualPaper);
+        setActiveSession({ paper: virtualPaper, draft: null });
+        window.scrollTo({ top: 0 });
+      } catch (err) {
+        notify(err?.message || '启动专项训练失败', 'error');
+      } finally {
+        setStartingTopic(false);
+      }
+    },
+    [startingTopic, loadModuleBank, notify]
+  );
+
+  // 交卷后「换一批乱序再刷」
+  const handleRestartTopic = useCallback(
+    async (currentPaper) => {
+      const cfg = currentPaper?.topicConfig;
+      if (!cfg?.sectionId) {
+        notify('当前训练缺少题库配置，请返回题库重新抽题', 'info');
+        return;
+      }
+      const excludeUids = (currentPaper.questions || []).map((q) => q.uid).filter(Boolean);
+      await handleStartTopicPractice(
+        {
+          sectionId: cfg.sectionId,
+          sectionName: cfg.sectionName,
+          subType: cfg.subType || 'all',
+          yearRange: cfg.yearRange || 'all',
+          count: cfg.requestedCount || currentPaper.questions?.length || 20,
+          order: 'shuffle',
+          prioritizeUnseen: Boolean(cfg.prioritizeUnseen),
+        },
+        { excludeUids }
+      );
+    },
+    [handleStartTopicPractice, notify]
+  );
+
+  const canResumeDraft = useCallback(
+    (draft) => {
+      if (!draft?.paperId) return false;
+      if (builtInPapers.some((p) => p.id === draft.paperId)) return true;
+      if (customPapers.some((p) => p.id === draft.paperId)) return true;
+      if (virtualPaperCacheRef.current.has(draft.paperId)) return true;
+      if (draft.mode === 'topic' && draft.topicConfig?.sectionId) return true;
+      return false;
+    },
+    [builtInPapers, customPapers]
+  );
+
   const handleResumeDraft = useCallback(
     async (draft) => {
+      if (!draft) return;
+      const cachedVirtual = virtualPaperCacheRef.current.get(draft.paperId);
+      if (cachedVirtual) {
+        setActiveSession({ paper: cachedVirtual, draft });
+        window.scrollTo({ top: 0 });
+        return;
+      }
       const targetMeta =
         builtInPapers.find((p) => p.id === draft.paperId) ||
         customPapers.find((p) => p.id === draft.paperId);
-      if (!targetMeta) {
-        notify('未找到对应草稿的原试卷，可能已被删除', 'error');
+      if (targetMeta) {
+        await handleOpenPaper(targetMeta, draft);
         return;
       }
-      await handleOpenPaper(targetMeta, draft);
-    },
-    [builtInPapers, customPapers, handleOpenPaper, notify]
-  );
-
-  // 行测六模块专项快刷
-  const handleOpenModulePractice = useCallback(
-    async (sec) => {
-      const xingceMeta = builtInPapers.find((p) => p.subject === 'xingce');
-      if (!xingceMeta) {
-        notify('未找到内置行测试卷', 'error');
-        return;
-      }
-      try {
-        const fullPaper = await resolveFullPaper(xingceMeta);
-        const matchedQuestions = (fullPaper.questions || []).filter((q) => {
-          if (q.sectionId === sec.id) return true;
-          const num = Number(q.id);
-          return typeof sec.start === 'number' && typeof sec.end === 'number' && num >= sec.start && num <= sec.end;
+      if (draft.mode === 'topic' && draft.topicConfig?.sectionId) {
+        notify('专项会话已过期，已按原配置为你抽取新一批题目', 'info');
+        await handleStartTopicPractice({
+          sectionId: draft.topicConfig.sectionId,
+          sectionName: draft.topicConfig.sectionName,
+          subType: draft.topicConfig.subType || 'all',
+          yearRange: draft.topicConfig.yearRange || 'all',
+          count: draft.topicConfig.requestedCount || 20,
+          order: draft.topicConfig.order || 'shuffle',
+          prioritizeUnseen: Boolean(draft.topicConfig.prioritizeUnseen),
         });
-        if (matchedQuestions.length === 0) {
-          notify(`模块「${sec.name}」暂无题目`, 'error');
-          return;
-        }
-        const minQ = Math.min(...matchedQuestions.map((q) => Number(q.id)));
-        const maxQ = Math.max(...matchedQuestions.map((q) => Number(q.id)));
-        const matchedMaterials = (fullPaper.materials || []).filter(
-          (m) => typeof m.start === 'number' && typeof m.end === 'number' && m.end >= minQ && m.start <= maxQ
-        );
-
-        const miniPaper = {
-          id: `${fullPaper.id}__${sec.id}`,
-          sourcePaperId: fullPaper.id,
-          sourcePaperTitle: fullPaper.title,
-          title: `${sec.name}专项训练（${matchedQuestions.length}题）`,
-          shortTitle: `${sec.name}专项`,
-          subject: 'xingce',
-          mode: 'module',
-          durationMinutes: sec.recommendedMinutes || 20,
-          totalScore: 100,
-          sections: [
-            {
-              ...sec,
-              start: minQ,
-              end: maxQ,
-            },
-          ],
-          materials: matchedMaterials,
-          questions: matchedQuestions.map((q) => ({
-            ...q,
-            sourcePaperId: fullPaper.id,
-            sourcePaperTitle: fullPaper.title,
-            sourceQid: q.id,
-          })),
-        };
-        setActiveSession({ paper: miniPaper, draft: null });
-        window.scrollTo({ top: 0 });
-      } catch (err) {
-        notify(err?.message || '启动专项练习失败', 'error');
+        return;
       }
+      notify('未找到对应草稿的原试卷，可能为已结束的虚拟专项或已删除试卷', 'info');
     },
-    [builtInPapers, resolveFullPaper, notify]
+    [builtInPapers, customPapers, handleOpenPaper, handleStartTopicPractice, notify]
   );
 
-  // 错题重刷虚拟套卷
+  // 错题重刷虚拟套卷（支持 shuffle 乱序）
   const handleStartWrongBook = useCallback(
     async (filters) => {
       const virtualPaper = await buildWrongBookPaper(filters);
@@ -294,6 +382,7 @@ export function App() {
         notify('当前筛选条件下没有可重刷的错题', 'info');
         return;
       }
+      virtualPaperCacheRef.current.set(virtualPaper.id, virtualPaper);
       setActiveSession({ paper: virtualPaper, draft: null });
       window.scrollTo({ top: 0 });
     },
@@ -351,13 +440,10 @@ export function App() {
     [refreshLocalState]
   );
 
-  const handleUpdateSettings = useCallback(
-    async (partial) => {
-      const next = await saveSettings(partial);
-      setSettings(next);
-    },
-    []
-  );
+  const handleUpdateSettings = useCallback(async (partial) => {
+    const next = await saveSettings(partial);
+    setSettings(next);
+  }, []);
 
   const handleClearApiKey = useCallback(async () => {
     const next = await clearByokKey();
@@ -376,6 +462,7 @@ export function App() {
 
   const handleResetAllData = useCallback(async () => {
     await resetAllData();
+    virtualPaperCacheRef.current.clear();
     await refreshLocalState();
     notify('已重置全部本地数据', 'info');
   }, [refreshLocalState, notify]);
@@ -397,10 +484,12 @@ export function App() {
   // 沉浸刷题模式：隐藏主壳上下导航，释放全部注意力
   if (activeSession?.paper) {
     const isShenlun = activeSession.paper.subject === 'shenlun';
+    const sessionKey = `${activeSession.paper.id}_${activeSession.draft?.id || 'fresh'}`;
     return (
       <>
         {isShenlun ? (
           <ShenlunPracticeView
+            key={sessionKey}
             paper={activeSession.paper}
             initialDraft={activeSession.draft}
             settings={settings}
@@ -416,12 +505,14 @@ export function App() {
           />
         ) : (
           <XingcePracticeView
+            key={sessionKey}
             paper={activeSession.paper}
             initialDraft={activeSession.draft}
             settings={settings}
             onSaveDraft={handleSaveDraft}
             onSubmitPaper={handleSubmitPaper}
             onExit={handleExitPractice}
+            onRestartTopic={handleRestartTopic}
             onJumpToKaoqing={handleJumpToKaoqing}
             onNotify={notify}
           />
@@ -498,9 +589,16 @@ export function App() {
             attempts={attempts}
             loading={papersLoading}
             error={papersError}
+            banksIndex={banksIndex}
+            banksLoading={banksLoading}
+            banksError={banksError}
+            startingTopic={startingTopic}
+            openingPaperId={openingPaperId}
+            canResumeDraft={canResumeDraft}
             onRetryLoad={loadPaperIndex}
+            onRetryBanks={loadBanksIndex}
             onOpenPaper={handleOpenPaper}
-            onOpenModulePractice={handleOpenModulePractice}
+            onStartTopicPractice={handleStartTopicPractice}
             onOpenImport={() => setImportOpen(true)}
             onDeleteCustomPaper={handleDeleteCustomPaper}
             onResumeDraft={handleResumeDraft}

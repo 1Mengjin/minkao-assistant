@@ -10,9 +10,14 @@
 ```text
 app/public/data/
 ├── papers/
-│   ├── index.json               # 内置试卷总索引
-│   ├── fj-2026-xingce.json      # 2026 福建省考行测真题数据包（120 题 + 9 图）
-│   └── fj-2026-shenlun.json     # 2026 福建省考申论真题数据包（4 材料 + 4 大题 + 采分点）
+│   ├── index.json               # 内置试卷总索引（50套：2008–2026，25行测 + 25申论）
+│   ├── fj-2026-xingce.json      # 2026 精校行测真题（120题 + 9图 + 争议题标注 + 解析）
+│   ├── fj-2026-shenlun.json     # 2026 精校申论真题（4材料 + 4大题 + 采分点 + 参考答案）
+│   ├── fj-2008..2025-*.json     # 2008–2025 福建省考历年真题（48套）
+│   └── assets/<paper-id>/       # 本地化静态配图资产（JSON 内仅存相对路径，杜绝体积膨胀）
+├── banks/
+│   ├── index.json               # 跨年份行测题型专项题库总索引（3,024题，覆盖6大模块）
+│   └── sec1.json .. sec6.json   # 六大模块分库（sec6 含全局唯一 materialId 与 materials 字典）
 └── fujian/
     └── kaoqing.json             # 福建真实考情、地市分位统计与岗位数据库（建议 ≤ 800KB）
 ```
@@ -123,15 +128,20 @@ app/public/data/
 | 字段 | 类型 | 必填 | 说明 |
 | :--- | :--- | :---: | :--- |
 | `id` | `number` | 是 | 题号（正整数，如 `1`..`120`，卷内唯一） |
-| `sectionId` | `string` | 是 | 归属 `sections[].id` |
-| `stem` | `string` | 是 | 题干文本（可含换行或基础安全内联标签） |
+| `sectionId` | `string` | 是 | 归属标准模块 `sec1`–`sec6`（2008–2024 无政治理论时仅含 `sec2`–`sec6`） |
+| `subType` | `string` | 否 | 归一化二级题型（如判断推理分 `图形推理`/`定义判断`/`类比推理`/`逻辑判断`，言语分 `逻辑填空`/`片段阅读`/`语句表达`） |
+| `knowledgePoint` | `string` | 否 | 原始细粒度考点（来自真题 `**考点**`），无则 `""` |
+| `materialId` | `string \| null` | 否 | 资料分析题目绑定的 `materials[].id`（如 `"mat1"`），非资料分析为 `null` |
+| `stem` | `string` | 是 | 题干纯文本（填空横线统一为 `________`，下划线重点词为 `【词】`，无裸露 HTML） |
 | `options` | `{ A: string, B: string, C: string, D: string }` | 是 | 四个标准选项文本/HTML |
-| `isHtmlOpts` | `boolean` | 否 | 选项是否含 HTML（如分数/上下标/内联图），默认 `false` |
-| `img` | `string \| null` | 否 | 配图 Data URI（`data:image/png;base64,...` / `jpeg` / `webp` / `svg+xml`）或相对路径，无图则为 `null` 或省略 |
+| `isHtmlOpts` | `boolean` | 否 | 选项是否含 HTML（如分数/上下标/内联 `<img src="./data/papers/assets/...">`），默认 `false` |
+| `img` | `string \| null` | 否 | 题干首张配图（相对路径 `./data/papers/assets/<paper-id>/<file>` 或 2026 精校 Data URI），无图则为 `""` |
+| `imgs` | `string[]` | 否 | 题干全部配图路径数组（支持多图题干），无图则为 `[]` |
 | `answer` | `"A" \| "B" \| "C" \| "D" \| ""` | 是 | 参考答案；导入试卷未附答案时允许 `""`（触发校验 `warning`） |
 | `disputed` | `boolean` | 否 | 是否回忆版常见争议题，默认 `false` |
 | `altAnswers` | `string[]` | 否 | 争议题备选合理答案（如 `["A", "C"]`），用于计算估分区间 `[minScore, maxScore]` |
-| `analysis` | `string` | 否 | 解析说明，无则 `""` |
+| `analysis` | `string` | 否 | 纯文本解析说明，无则 `""` |
+| `analysisImgs` | `string[]` | 否 | 解析配图相对路径数组（`./data/papers/assets/...`），无则 `[]` |
 
 ---
 
@@ -160,14 +170,42 @@ app/public/data/
 | `maxChars` | `number` | 是 | 字数红线上限（用于底部字数进度条与超字警示） |
 | `materialHint` | `string` | 否 | 对应给定材料提示（如 `"给定资料1"`、`"全部给定资料"`） |
 | `prompt` | `string` | 是 | 完整题干 |
-| `requirements` | `string` | 否 | 作答具体要求（如 `"全面、准确、有条理，不超过250字"`） |
-| `rubric` | `RubricItem[]` | 是 | 采分点清单：`[{ id: string, point: string, keywords: string[], score: number }]` |
+| `requirements` | `string[]` | 否 | 作答具体要求列表（如 `["全面、准确、有条理", "不超过250字"]`） |
+| `rubric` | `RubricItem[]` | 是 | 结构化采分点清单：`[{ id, point, keywords, score }]`（2026 精校卷完整内置；历年真题无结构化采分点时允许 `[]`） |
+| `referenceAnswer` | `string` | 否 | 参考答案全文（历年与 2026 申论均配备），无则 `""` |
+| `analysis` | `string` | 否 | 审题与答案说明解析，无则 `""` |
+| `analysisImgs` | `string[]` | 否 | 解析思维导图/采分图相对路径数组（`./data/papers/assets/...`），无则 `[]` |
+| `subType` | `string` | 否 | 申论题型标签（如 `"原因类"`、`"提出对策类"`、`"作文题"`） |
 
 ### 4.2 申论强校验不变量（验收必查）
 
-1. 每道大题的采分点分值之和**严格等于该题满分**：`sum(task.rubric.map(r => r.score)) === task.score`（允许浮点误差 `< 0.01`）。
-2. 全卷大题分值之和等于 `totalScore`（2026 福建省考：`15 + 20 + 25 + 40 = 100`）。
+1. 当某道大题配置了非空 `rubric` 时，采分点分值之和**严格等于该题满分**：`sum(task.rubric.map(r => r.score)) === task.score`（允许浮点误差 `< 0.01`）。历年真题允许 `rubric: []` 并配合 `referenceAnswer`、`analysis` 与自评/BYOK AI 批改使用。
+2. 全卷大题数支持 **3 题或 4 题**，大题分值之和严格等于 `totalScore`（`100`）。
 3. 每条采分点至少包含 1 个源自材料的 `keywords` 规范词，以同时支撑前端**离线关键词高亮核分**与 **BYOK AI 结构化批改**。
+
+---
+
+## 4B. 跨年份行测题型专项题库 `banks/` 字段契约
+
+为支持跨 2008–2026 全部 25 套福建行测真题（共 3,024 题）按**模块 + 细分题型 + 年份区间 + 乱序随机**组卷刷题，数据流水线生成 `app/public/data/banks/index.json` 与 `sec1.json`–`sec6.json`：
+
+### 4B.1 `banks/index.json`
+| 字段 | 类型 | 必填 | 说明 |
+| :--- | :--- | :---: | :--- |
+| `version` | `string` | 是 | 固定 `"1.0"` |
+| `totalQuestions` | `number` | 是 | 六大模块总题量（当前 `3024`） |
+| `yearRange` | `[number, number]` | 是 | `[minYear, maxYear]`（`[2008, 2026]`） |
+| `modules` | `BankModuleMeta[]` | 是 | `sec1`–`sec6` 元数据：`{ id, name, file, totalQuestions, yearRange, years, subTypes: [{ name, count }], materialGroupCount }` |
+
+### 4B.2 `banks/sec1.json` .. `banks/sec6.json`
+- 顶层：`{ version, id, name, totalQuestions, yearRange, years, subTypes, materials, questions }`
+- `questions[]` 每题包含：
+  - 全局唯一键 `uid` (`"${sourcePaperId}__q${sourceQid}"`)
+  - 溯源元数据：`sourcePaperId`, `sourcePaperTitle`, `sourceShortTitle`, `year`, `examType`, `sourceQid`, `sectionId`, `sectionName`, `subType`, `knowledgePoint`
+  - 完整题目字段：`stem`, `options`, `isHtmlOpts`, `img`, `imgs`, `answer`, `analysis`, `analysisImgs`, `disputed`, `altAnswers`, `materialId`
+- **资料分析整组乱序保障（`sec6.json`）**：
+  - 每道资料分析题的 `materialId` 统一加试卷前缀 `"${sourcePaperId}__${localMatId}"`（杜绝跨年 ID 冲突）。
+  - `sec6.json` 的 `materials` 为以该全局 `materialId` 为键的字典：`Record<string, { id, title, html, sourcePaperId, sourcePaperTitle, sourceShortTitle, year, examType }>`。前端乱序引擎按 `materialId` 整组打乱材料顺序并重编展示题号 `1..N`。
 
 ---
 

@@ -164,3 +164,169 @@ test('集成校验：真实 2026 福建行测与申论数据包均 0 Error / 0 W
   assert.equal(slRes.stats.taskCount, 4);
   assert.equal(slRes.stats.totalTaskScore, 100);
 });
+
+test('validatePaper 兼容 2008-2024 五模块行测、相对路径配图 imgs/analysisImgs、subType/knowledgePoint', () => {
+  const paper2024 = {
+    id: 'fj-2024-xingce',
+    title: '2024年福建省考行测真题',
+    subject: 'xingce',
+    year: 2024,
+    durationMinutes: 120,
+    totalScore: 100,
+    sections: [
+      { id: 'sec2', name: '常识判断', start: 1, end: 1, weight: 20, recommendedMinutes: 15 },
+      { id: 'sec3', name: '言语理解', start: 2, end: 2, weight: 20, recommendedMinutes: 30 },
+      { id: 'sec4', name: '数量关系', start: 3, end: 3, weight: 20, recommendedMinutes: 15 },
+      { id: 'sec5', name: '判断推理', start: 4, end: 4, weight: 20, recommendedMinutes: 35 },
+      { id: 'sec6', name: '资料分析', start: 5, end: 5, weight: 20, recommendedMinutes: 25 },
+    ],
+    materials: [
+      {
+        id: 'mat1',
+        start: 5,
+        end: 5,
+        title: '材料一',
+        html: '<p>2023年数据</p><img src="./data/papers/assets/fj-2024-xingce/m1.png">',
+      },
+    ],
+    questions: [
+      {
+        id: 1,
+        sectionId: 'sec2',
+        subType: '常识判断',
+        knowledgePoint: '法律常识',
+        stem: '题干1',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'A',
+      },
+      {
+        id: 2,
+        sectionId: 'sec3',
+        subType: '逻辑填空',
+        knowledgePoint: '成语辨析',
+        stem: '题干2',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'B',
+      },
+      {
+        id: 3,
+        sectionId: 'sec4',
+        subType: '数学运算',
+        knowledgePoint: '行程问题',
+        stem: '题干3',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'C',
+      },
+      {
+        id: 4,
+        sectionId: 'sec5',
+        subType: '图形推理',
+        knowledgePoint: '对称性',
+        stem: '从所给的四个选项中选择最合适的一个：',
+        img: './data/papers/assets/fj-2024-xingce/q4.png',
+        imgs: ['./data/papers/assets/fj-2024-xingce/q4.png', './data/papers/assets/fj-2024-xingce/q4_2.png'],
+        options: {
+          A: '<img src="./data/papers/assets/fj-2024-xingce/q4_a.png">',
+          B: '<img src="./data/papers/assets/fj-2024-xingce/q4_b.png">',
+          C: '<img src="./data/papers/assets/fj-2024-xingce/q4_c.png">',
+          D: '<img src="./data/papers/assets/fj-2024-xingce/q4_d.png">',
+        },
+        isHtmlOpts: true,
+        answer: 'D',
+        analysis: '轴对称规律',
+        analysisImgs: ['./data/papers/assets/fj-2024-xingce/q4_ana.png'],
+      },
+      {
+        id: 5,
+        sectionId: 'sec6',
+        subType: '资料分析',
+        knowledgePoint: '基期量',
+        materialId: 'mat1',
+        stem: '2022年数据为多少？',
+        options: { A: '10', B: '20', C: '30', D: '40' },
+        answer: 'A',
+      },
+    ],
+  };
+
+  const res = validatePaper(paper2024);
+  assert.equal(res.valid, true, res.errors.join('; '));
+  assert.equal(res.warnings.length, 0, res.warnings.join('; '));
+  assert.equal(res.stats.sectionCount, 5);
+  assert.equal(res.stats.withImageCount, 1);
+});
+
+test('validatePaper 兼容 3 题历年申论卷、空 rubric 且带 referenceAnswer/analysis 与 analysisImgs', () => {
+  const sl3Task = {
+    id: 'fj-2021-shenlun-xianji',
+    title: '2021年福建省考申论（县级卷）',
+    subject: 'shenlun',
+    year: 2021,
+    durationMinutes: 150,
+    totalScore: 100,
+    materials: [{ id: 'm1', title: '给定资料1', paragraphs: ['基层治理实践材料……'] }],
+    tasks: [
+      {
+        id: 1,
+        label: '第一题',
+        title: '归纳概括',
+        score: 25,
+        limitText: '不超过300字',
+        minChars: 0,
+        maxChars: 300,
+        prompt: '概括基层治理成效。',
+        requirements: ['全面', '准确', '有条理'],
+        rubric: [],
+        referenceAnswer: '一、建立网格化机制；二、深化数字赋能。',
+        analysis: '本题考查归纳概括能力。',
+        analysisImgs: ['./data/papers/assets/fj-2021-shenlun-xianji/a1.png'],
+      },
+      {
+        id: 2,
+        label: '第二题',
+        title: '贯彻执行',
+        score: 35,
+        limitText: '不超过500字',
+        minChars: 0,
+        maxChars: 500,
+        prompt: '草拟一份工作简报。',
+        rubric: [],
+        referenceAnswer: '关于推进基层治理的工作简报……',
+      },
+      {
+        id: 3,
+        label: '第三题',
+        title: '申发论述',
+        score: 40,
+        limitText: '1000-1200字',
+        minChars: 1000,
+        maxChars: 1200,
+        prompt: '以“守正创新”为主题写一篇文章。',
+        rubric: [],
+        referenceAnswer: '范文正文……',
+      },
+    ],
+  };
+
+  const res = validatePaper(sl3Task);
+  assert.equal(res.valid, true, res.errors.join('; '));
+  assert.equal(res.warnings.length, 0, res.warnings.join('; '));
+  assert.equal(res.stats.taskCount, 3);
+  assert.equal(res.stats.rubricTaskCount, 0);
+  assert.equal(res.stats.referenceAnswerTaskCount, 3);
+});
+
+test('集成校验：全量内置 papers/index.json 中的每份试卷均通过 validatePaper', () => {
+  const indexPath = path.join(DATA_DIR, 'papers/index.json');
+  if (!fs.existsSync(indexPath)) return;
+  const idx = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
+  assert.ok(Array.isArray(idx.papers) && idx.papers.length >= 2);
+
+  for (const meta of idx.papers) {
+    const pPath = path.resolve(DATA_DIR, '..', meta.file);
+    assert.ok(fs.existsSync(pPath), `缺失试卷文件: ${meta.file}`);
+    const paper = JSON.parse(fs.readFileSync(pPath, 'utf-8'));
+    const res = validatePaper(paper);
+    assert.equal(res.valid, true, `试卷 ${meta.id} 校验存在 Error: ${res.errors.join('; ')}`);
+  }
+});

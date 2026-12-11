@@ -4,6 +4,7 @@
  */
 
 import { DEFAULT_FJ_SECTIONS, normalizeAnswer } from './schema.js';
+import { shuffleArray } from './training.js';
 
 const DB_VERSION = 1;
 const DEFAULT_DB_NAME = 'fj_exam_platform_db';
@@ -194,8 +195,22 @@ function resolveSectionInfo(paper, q) {
   };
 }
 
+function resolveQuestionUid(paper, q) {
+  if (q?.uid) return String(q.uid);
+  const sourcePaperId = q?.sourcePaperId || paper?.sourcePaperId || paper?.id || '';
+  const sourceQid = q?.sourceQid ?? q?.id;
+  if (sourcePaperId && sourceQid !== undefined && sourceQid !== null && sourceQid !== '') {
+    return `${sourcePaperId}__q${sourceQid}`;
+  }
+  return '';
+}
+
 function findRelatedMaterial(paper, q) {
   const materials = Array.isArray(paper?.materials) ? paper.materials : [];
+  if (q?.materialId) {
+    const byId = materials.find((m) => m && m.id === q.materialId);
+    if (byId) return deepClone(byId);
+  }
   const qNum = Number(q.id);
   if (Number.isNaN(qNum)) return null;
   const mat = materials.find(
@@ -332,12 +347,23 @@ export function createStorage(options = {}) {
       paperTitle: attempt.paperTitle || existing?.paperTitle || '',
       subject: attempt.subject || existing?.subject || 'xingce',
       mode: attempt.mode || existing?.mode || 'full',
+      orderMode: attempt.orderMode !== undefined ? attempt.orderMode : existing?.orderMode ?? null,
+      topicConfig: attempt.topicConfig !== undefined ? deepClone(attempt.topicConfig) : existing?.topicConfig ?? null,
       status: attempt.status || existing?.status || 'draft',
       startedAt: attempt.startedAt || existing?.startedAt || now,
       updatedAt: now,
       submittedAt: attempt.submittedAt ?? existing?.submittedAt ?? null,
       elapsedSeconds: typeof attempt.elapsedSeconds === 'number' ? attempt.elapsedSeconds : existing?.elapsedSeconds || 0,
       answers: { ...(existing?.answers || {}), ...(attempt.answers || {}) },
+      answeredUids: Array.isArray(attempt.answeredUids)
+        ? [...new Set(attempt.answeredUids.map(String).filter(Boolean))]
+        : existing?.answeredUids || [],
+      correctUids: Array.isArray(attempt.correctUids)
+        ? [...new Set(attempt.correctUids.map(String).filter(Boolean))]
+        : existing?.correctUids || [],
+      wrongUids: Array.isArray(attempt.wrongUids)
+        ? [...new Set(attempt.wrongUids.map(String).filter(Boolean))]
+        : existing?.wrongUids || [],
       uncertain: mergedUncertain,
       flagged: Array.isArray(mergedUncertain)
         ? [...mergedUncertain]
@@ -364,15 +390,41 @@ export function createStorage(options = {}) {
   }
 
   /**
-   * 交卷：标记为 submitted 并自动将行测错题/存疑题汇总到错题本
+   * 交卷：标记为 submitted，记录已作答题目规范 UID 并自动将行测错题/存疑题汇总到错题本
    */
   async function submitAttempt(attempt, paper = null) {
     const now = Date.now();
+    const answeredUids = new Set(Array.isArray(attempt?.answeredUids) ? attempt.answeredUids.map(String) : []);
+    const correctUids = new Set(Array.isArray(attempt?.correctUids) ? attempt.correctUids.map(String) : []);
+    const wrongUids = new Set(Array.isArray(attempt?.wrongUids) ? attempt.wrongUids.map(String) : []);
+
+    if (paper && paper.subject === 'xingce' && Array.isArray(paper.questions)) {
+      const answers = attempt?.answers || {};
+      for (const q of paper.questions) {
+        const uid = resolveQuestionUid(paper, q);
+        if (!uid) continue;
+        const userAns = normalizeAnswer(answers[q.id] ?? answers[String(q.id)] ?? '');
+        if (!userAns) continue;
+        answeredUids.add(uid);
+        const correctAns = normalizeAnswer(q.answer || '');
+        if (correctAns) {
+          if (userAns === correctAns) correctUids.add(uid);
+          else wrongUids.add(uid);
+        }
+      }
+    }
+
     const saved = await saveAttempt({
       ...attempt,
       paperId: attempt.paperId || paper?.id || '',
       paperTitle: attempt.paperTitle || paper?.title || '',
       subject: attempt.subject || paper?.subject || 'xingce',
+      mode: attempt.mode || paper?.mode || 'full',
+      orderMode: attempt.orderMode !== undefined ? attempt.orderMode : paper?.orderMode ?? null,
+      topicConfig: attempt.topicConfig !== undefined ? attempt.topicConfig : paper?.topicConfig ?? null,
+      answeredUids: [...answeredUids],
+      correctUids: [...correctUids],
+      wrongUids: [...wrongUids],
       status: 'submitted',
       submittedAt: attempt.submittedAt || now,
     });
@@ -383,6 +435,96 @@ export function createStorage(options = {}) {
     }
 
     return { attempt: saved, wrongBookSync };
+  }
+
+  /**
+   * 统计已刷题目的规范 UID 集合与作答频次（供「优先未做题」与刷题覆盖率使用）
+   * @param {{ includeDrafts?: boolean, includeWrongBook?: boolean }} [opts]
+   */
+  async function getQuestionPracticeStats(opts = {}) {
+    const includeDrafts = opts.includeDrafts === true;
+    const includeWrongBook = opts.includeWrongBook !== false;
+    const [allAttempts, allWrongs] = await Promise.all([
+      listAttempts(),
+      includeWrongBook ? listWrongQuestions() : Promise.resolve([]),
+    ]);
+
+    const byUid = {};
+    const ensureStat = (uid) => {
+      if (!byUid[uid]) {
+        byUid[uid] = { attempts: 0, correct: 0, wrong: 0, lastAttemptedAt: 0 };
+      }
+      return byUid[uid];
+    };
+
+    // 按时间从早到晚累计
+    const relevantAttempts = allAttempts
+      .filter((a) => a.subject === 'xingce' && (includeDrafts || a.status === 'submitted'))
+      .sort((a, b) => (a.submittedAt || a.updatedAt || a.startedAt || 0) - (b.submittedAt || b.updatedAt || b.startedAt || 0));
+
+    for (const att of relevantAttempts) {
+      const ts = att.submittedAt || att.updatedAt || att.startedAt || 0;
+      const correctSet = new Set(Array.isArray(att.correctUids) ? att.correctUids.map(String) : []);
+      const wrongSet = new Set(Array.isArray(att.wrongUids) ? att.wrongUids.map(String) : []);
+
+      let uids = Array.isArray(att.answeredUids) && att.answeredUids.length > 0 ? att.answeredUids : null;
+      if (!uids) {
+        // 兼容历史整卷记录（无 answeredUids 字段时，从真实试卷 paperId + answers 还原规范 UID）
+        const pid = String(att.paperId || '');
+        const isVirtualPid =
+          !pid || pid.startsWith('topic_') || pid.startsWith('wrongbook_') || pid.includes('__');
+        if (!isVirtualPid && att.answers && typeof att.answers === 'object') {
+          uids = Object.entries(att.answers)
+            .filter(([, val]) => normalizeAnswer(val) !== '')
+            .map(([qid]) => `${pid}__q${qid}`);
+        } else {
+          uids = [];
+        }
+      }
+
+      for (const rawUid of uids) {
+        const uid = String(rawUid || '').trim();
+        if (!uid) continue;
+        const st = ensureStat(uid);
+        st.attempts += 1;
+        if (correctSet.has(uid)) st.correct += 1;
+        if (wrongSet.has(uid)) st.wrong += 1;
+        if (ts > st.lastAttemptedAt) st.lastAttemptedAt = ts;
+      }
+    }
+
+    if (includeWrongBook) {
+      for (const w of allWrongs) {
+        const uid = w.uid || (w.paperId && w.qid !== undefined ? `${w.paperId}__q${w.qid}` : '');
+        if (!uid) continue;
+        const st = ensureStat(uid);
+        if (st.attempts === 0) st.attempts = Math.max(1, w.wrongCount || 1);
+        if ((w.lastWrongAt || 0) > st.lastAttemptedAt) {
+          st.lastAttemptedAt = w.lastWrongAt || 0;
+        }
+      }
+    }
+
+    const recentUids = Object.keys(byUid).sort(
+      (a, b) => (byUid[b].lastAttemptedAt || 0) - (byUid[a].lastAttemptedAt || 0)
+    );
+
+    return {
+      attemptedUids: [...recentUids],
+      recentUids,
+      totalAttempted: recentUids.length,
+      byUid,
+    };
+  }
+
+  /**
+   * 获取所有已作答过的题目规范 UID 数组
+   * @param {{ includeDrafts?: boolean, includeWrongBook?: boolean }} [opts]
+   * @returns {Promise<string[]>}
+   */
+  async function getAttemptedQuestionUids(opts = {}) {
+    const stats = await getQuestionPracticeStats(opts);
+    return stats.attemptedUids;
   }
 
   // ==================== 3. wrongBook ====================
@@ -428,28 +570,49 @@ export function createStorage(options = {}) {
       const existing = await runOp((d) => d.get('wrongBook', key));
       const { sectionId, sectionName } = resolveSectionInfo(paper, q);
       const relatedMaterial = q._material || findRelatedMaterial(paper, q);
+      const uid = resolveQuestionUid(paper, q) || `${sourcePaperId}__q${sourceQid}`;
+      const sourceShortTitle = q.sourceShortTitle || paper.shortTitle || existing?.sourceShortTitle || '';
+      const year = q.year ?? paper.year ?? existing?.year ?? null;
+      const examType = q.examType || paper.examType || existing?.examType || '';
+      const subType = q.subType || existing?.subType || '';
+      const knowledgePoint = q.knowledgePoint || existing?.knowledgePoint || '';
 
       const snapshot = {
         id: sourceQid,
+        uid,
         sectionId,
+        subType,
+        knowledgePoint,
+        sourceShortTitle,
+        year,
+        examType,
+        materialId: q.materialId || relatedMaterial?.id || null,
         stem: q.stem,
         options: deepClone(q.options || {}),
         isHtmlOpts: Boolean(q.isHtmlOpts),
         img: q.img || '',
+        imgs: Array.isArray(q.imgs) ? [...q.imgs] : [],
         answer: correctAns,
         disputed: Boolean(q.disputed),
         altAnswers: Array.isArray(q.altAnswers) ? [...q.altAnswers] : [],
         analysis: q.analysis || '',
+        analysisImgs: Array.isArray(q.analysisImgs) ? [...q.analysisImgs] : [],
         material: relatedMaterial,
       };
 
       const record = {
         id: key,
+        uid,
         paperId: sourcePaperId,
         paperTitle: sourcePaperTitle,
+        sourceShortTitle,
+        year,
+        examType,
         subject: 'xingce',
         sectionId,
         sectionName,
+        subType,
+        knowledgePoint,
         qid: sourceQid,
         questionSnapshot: snapshot,
         wrongCount: (existing?.wrongCount || 0) + (isWrong ? 1 : 0),
@@ -505,30 +668,76 @@ export function createStorage(options = {}) {
   }
 
   /**
-   * 根据错题本筛选条件生成可直接作答的「错题重刷虚拟套卷」
+   * 根据错题本筛选条件生成可直接作答的「错题重刷虚拟套卷」（支持乱序 shuffle 与材料整组保留）
    */
   async function buildWrongBookPaper(filters = {}, options = {}) {
     const effectiveFilters = {
       mastered: false,
       ...filters,
     };
+    const shouldShuffle = Boolean(options.shuffle ?? filters?.shuffle);
+    const rng =
+      typeof options.rng === 'function'
+        ? options.rng
+        : typeof filters?.rng === 'function'
+          ? filters.rng
+          : Math.random;
+
     let items = await listWrongQuestions(effectiveFilters);
-    if (typeof options.limit === 'number' && options.limit > 0) {
-      items = items.slice(0, options.limit);
-    }
+    const limit = typeof options.limit === 'number' && options.limit > 0
+      ? options.limit
+      : typeof filters?.limit === 'number' && filters.limit > 0
+        ? filters.limit
+        : null;
 
     if (items.length === 0) {
       return null;
     }
 
-    // 按模块分组排序，保证虚拟套卷的 section 区间连续
-    const sectionOrder = new Map(DEFAULT_FJ_SECTIONS.map((s, idx) => [s.id, idx]));
-    items.sort((a, b) => {
-      const oa = sectionOrder.has(a.sectionId) ? sectionOrder.get(a.sectionId) : 99;
-      const ob = sectionOrder.has(b.sectionId) ? sectionOrder.get(b.sectionId) : 99;
-      if (oa !== ob) return oa - ob;
-      return Number(a.qid) - Number(b.qid);
-    });
+    if (shouldShuffle) {
+      // 乱序重刷：将同卷同材料的资料分析题整组打包，避免打散后材料绑定撕裂
+      const units = [];
+      const matUnitMap = new Map();
+      for (const item of items) {
+        const mat = item.questionSnapshot?.material;
+        if (mat) {
+          const matKey = `${item.paperId}::${mat.id || mat.title || ''}`;
+          if (!matUnitMap.has(matKey)) {
+            const unit = [];
+            matUnitMap.set(matKey, unit);
+            units.push(unit);
+          }
+          matUnitMap.get(matKey).push(item);
+        } else {
+          units.push([item]);
+        }
+      }
+      for (const unit of units) {
+        if (unit.length > 1) {
+          unit.sort((a, b) => Number(a.qid) - Number(b.qid));
+        }
+      }
+      const shuffledUnits = shuffleArray(units, rng);
+      items = shuffledUnits.flat();
+      if (limit) {
+        items = items.slice(0, limit);
+      }
+    } else {
+      if (limit) {
+        items = items.slice(0, limit);
+      }
+      // 按模块、原卷、原题号排序，保证跨年份同模块及同材料题目区间连续不交错
+      const sectionOrder = new Map(DEFAULT_FJ_SECTIONS.map((s, idx) => [s.id, idx]));
+      items.sort((a, b) => {
+        const oa = sectionOrder.has(a.sectionId) ? sectionOrder.get(a.sectionId) : 99;
+        const ob = sectionOrder.has(b.sectionId) ? sectionOrder.get(b.sectionId) : 99;
+        if (oa !== ob) return oa - ob;
+        const pa = String(a.paperId || '');
+        const pb = String(b.paperId || '');
+        if (pa !== pb) return pa.localeCompare(pb);
+        return Number(a.qid) - Number(b.qid);
+      });
+    }
 
     const questions = [];
     const sectionsMap = new Map();
@@ -549,65 +758,82 @@ export function createStorage(options = {}) {
           title: item.sectionName || defaultSec?.name || '错题专项',
           start: newId,
           end: newId,
+          _count: 1,
           weight: defaultSec?.weight || Number((100 / items.length).toFixed(2)),
           recommendedMinutes: 0,
         });
       } else {
-        sectionsMap.get(secId).end = newId;
+        const secEntry = sectionsMap.get(secId);
+        secEntry.end = newId;
+        secEntry._count += 1;
       }
 
+      let assignedMaterialId = null;
       if (snap.material) {
         const matKey = `${item.paperId}::${snap.material.id || snap.material.title || ''}`;
         if (!materialIndexByKey.has(matKey)) {
+          const matId = `wb_mat_${materials.length + 1}`;
           const matCopy = {
             ...deepClone(snap.material),
-            id: `wb_mat_${materials.length + 1}`,
+            id: matId,
             start: newId,
             end: newId,
           };
           materialIndexByKey.set(matKey, materials.length);
           materials.push(matCopy);
+          assignedMaterialId = matId;
         } else {
           const mat = materials[materialIndexByKey.get(matKey)];
           mat.end = newId;
+          assignedMaterialId = mat.id;
         }
       }
 
       questions.push({
         id: newId,
+        uid: item.uid || snap.uid || `${item.paperId}__q${item.qid}`,
         sectionId: secId,
+        subType: item.subType || snap.subType || '',
+        knowledgePoint: item.knowledgePoint || snap.knowledgePoint || '',
         stem: snap.stem || '',
         options: deepClone(snap.options || { A: '', B: '', C: '', D: '' }),
         isHtmlOpts: Boolean(snap.isHtmlOpts),
         img: snap.img || '',
+        imgs: Array.isArray(snap.imgs) ? [...snap.imgs] : [],
         answer: snap.answer || item.correctAnswer || '',
         disputed: Boolean(snap.disputed),
         altAnswers: Array.isArray(snap.altAnswers) ? [...snap.altAnswers] : [],
         analysis: snap.analysis || '',
+        analysisImgs: Array.isArray(snap.analysisImgs) ? [...snap.analysisImgs] : [],
+        materialId: assignedMaterialId,
         sourcePaperId: item.paperId,
         sourcePaperTitle: item.paperTitle,
+        sourceShortTitle: item.sourceShortTitle || snap.sourceShortTitle || '',
+        year: item.year ?? snap.year ?? null,
+        examType: item.examType || snap.examType || '',
         sourceQid: item.qid,
         _wrongBookId: item.id,
         _material: snap.material ? deepClone(snap.material) : null,
       });
     }
 
-    const sections = Array.from(sectionsMap.values()).map((sec) => {
-      const count = sec.end - sec.start + 1;
-      return {
-        ...sec,
-        recommendedMinutes: Math.max(2, Math.ceil(count * 1.1)),
-      };
-    });
+    const sections = Array.from(sectionsMap.values()).map(({ _count, ...sec }) => ({
+      ...sec,
+      count: _count,
+      recommendedMinutes: Math.max(2, Math.ceil(_count * 1.1)),
+    }));
 
     const totalMinutes = sections.reduce((sum, s) => sum + s.recommendedMinutes, 0);
 
     return {
       id: options.id || generateId('wrongbook'),
-      title: options.title || `错题重刷专项（${questions.length}题）`,
+      title:
+        options.title ||
+        (shouldShuffle ? `错题乱序重刷（${questions.length}题）` : `错题重刷专项（${questions.length}题）`),
       subject: 'xingce',
       isVirtual: true,
       mode: 'wrongbook',
+      orderMode: shouldShuffle ? 'shuffle' : 'sequential',
       durationMinutes: totalMinutes,
       totalScore: 100,
       sections,
@@ -781,6 +1007,8 @@ export function createStorage(options = {}) {
     saveAttempt,
     deleteAttempt,
     submitAttempt,
+    getAttemptedQuestionUids,
+    getQuestionPracticeStats,
     syncWrongBookFromAttempt,
     listWrongQuestions,
     markWrongMastered,
@@ -808,6 +1036,8 @@ export const getLatestDraft = (...args) => storage.getLatestDraft(...args);
 export const saveAttempt = (...args) => storage.saveAttempt(...args);
 export const deleteAttempt = (...args) => storage.deleteAttempt(...args);
 export const submitAttempt = (...args) => storage.submitAttempt(...args);
+export const getAttemptedQuestionUids = (...args) => storage.getAttemptedQuestionUids(...args);
+export const getQuestionPracticeStats = (...args) => storage.getQuestionPracticeStats(...args);
 export const syncWrongBookFromAttempt = (...args) => storage.syncWrongBookFromAttempt(...args);
 export const listWrongQuestions = (...args) => storage.listWrongQuestions(...args);
 export const markWrongMastered = (...args) => storage.markWrongMastered(...args);

@@ -526,7 +526,7 @@ export function SettingsView({
         }
       >
         <p style={{ fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.7 }}>
-          此操作将清空所有自导试卷、历次交卷记录、自动错题本及 BYOK 设置（内置 2026 福建真题与考情库不受影响）。建议先点击「导出全量 JSON 备份」。
+          此操作将清空所有自导试卷、历次交卷记录、自动错题本及 BYOK 设置（内置 2008–2026 福建历年真题库与考情库不受影响）。建议先点击「导出全量 JSON 备份」。
         </p>
       </Modal>
 

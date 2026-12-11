@@ -65,6 +65,8 @@ export function analyzeXingceAttempt(paper, attempt, options = {}) {
 
   if (questions.length === 0) {
     return {
+      mode: paper?.mode || 'full',
+      orderMode: paper?.orderMode || null,
       totalQuestions: 0,
       answeredCount: 0,
       unansweredCount: 0,
@@ -96,8 +98,14 @@ export function analyzeXingceAttempt(paper, attempt, options = {}) {
           name: s.name || s.title || s.id,
           start: s.start,
           end: s.end,
-          weight: typeof s.weight === 'number' && s.weight > 0 ? s.weight : paperTotalScore / questions.length,
-          recommendedMinutes: typeof s.recommendedMinutes === 'number' && s.recommendedMinutes > 0 ? s.recommendedMinutes : 0,
+          weight:
+            typeof s.weight === 'number' && Number.isFinite(s.weight) && s.weight > 0
+              ? s.weight
+              : paperTotalScore / questions.length,
+          recommendedMinutes:
+            typeof s.recommendedMinutes === 'number' && Number.isFinite(s.recommendedMinutes) && s.recommendedMinutes > 0
+              ? s.recommendedMinutes
+              : 0,
         }))
       : [
           {
@@ -228,8 +236,14 @@ export function analyzeXingceAttempt(paper, attempt, options = {}) {
 
     questionResults.push({
       qid: q.id,
+      uid: q.uid || (q.sourcePaperId ? `${q.sourcePaperId}__q${q.sourceQid ?? q.id}` : ''),
       sectionId: sec.id,
       sectionName: sec.name,
+      subType: q.subType || '',
+      sourcePaperId: q.sourcePaperId || '',
+      sourceShortTitle: q.sourceShortTitle || '',
+      year: q.year ?? null,
+      sourceQid: q.sourceQid ?? q.id,
       stemPreview: stripHtml(q.stem).slice(0, 60),
       userAnswer: userAns,
       correctAnswer: correctAns,
@@ -243,18 +257,23 @@ export function analyzeXingceAttempt(paper, attempt, options = {}) {
     });
   }
 
-  // 若整卷权重总和与 100 接近（如福建 120 题 100.005），直接按权重计分并封顶 100；
-  // 若是专项/自定义试卷权重总和明显不等于 100，也折算到 100 分制以便直观对照。
+  // 若整卷权重总和与 100 接近（如福建 120 题 100.005，或历史 110–154 题总权重≈100），直接按权重计分并封顶 100；
+  // 若是专项/乱序/错题重刷等虚拟套卷权重总和明显不等于 100，折算到 100 分制以便直观对照。
   const scaleFactor =
-    maxPossibleWeightedTotal > 0 && Math.abs(maxPossibleWeightedTotal - paperTotalScore) > 1.5
+    Number.isFinite(maxPossibleWeightedTotal) &&
+    maxPossibleWeightedTotal > 0 &&
+    Math.abs(maxPossibleWeightedTotal - paperTotalScore) > 1.5
       ? paperTotalScore / maxPossibleWeightedTotal
       : 1;
 
-  const cap = (val) => Math.min(paperTotalScore, round1(val * scaleFactor));
-  const weightedScore = cap(rawWeightedTotal);
+  const cap = (val) => {
+    const scaled = Number.isFinite(val) ? val * scaleFactor : 0;
+    return Math.min(paperTotalScore, Math.max(0, round1(scaled)));
+  };
+  const weightedScore = gradableCount > 0 ? cap(rawWeightedTotal) : 0;
   const equalScore = gradableCount > 0 ? round1((correctCount / questions.length) * paperTotalScore) : 0;
-  const minScore = cap(rawMinScore);
-  const maxScore = cap(rawMaxScore);
+  const minScore = gradableCount > 0 ? cap(rawMinScore) : 0;
+  const maxScore = gradableCount > 0 ? cap(rawMaxScore) : 0;
 
   const totalTimeSec =
     sumQuestionTimes > 0
@@ -307,6 +326,10 @@ export function analyzeXingceAttempt(paper, attempt, options = {}) {
       qid: r.qid,
       sectionId: r.sectionId,
       sectionName: r.sectionName,
+      subType: r.subType,
+      sourceShortTitle: r.sourceShortTitle,
+      year: r.year,
+      sourceQid: r.sourceQid,
       stemPreview: r.stemPreview,
       userAnswer: r.userAnswer,
       correctAnswer: r.correctAnswer,
@@ -321,6 +344,10 @@ export function analyzeXingceAttempt(paper, attempt, options = {}) {
       qid: r.qid,
       sectionId: r.sectionId,
       sectionName: r.sectionName,
+      subType: r.subType,
+      sourceShortTitle: r.sourceShortTitle,
+      year: r.year,
+      sourceQid: r.sourceQid,
       stemPreview: r.stemPreview,
       userAnswer: r.userAnswer,
       timeSec: Math.round(r.timeSec),
@@ -332,18 +359,25 @@ export function analyzeXingceAttempt(paper, attempt, options = {}) {
       qid: r.qid,
       sectionId: r.sectionId,
       sectionName: r.sectionName,
+      subType: r.subType,
+      sourceShortTitle: r.sourceShortTitle,
+      year: r.year,
+      sourceQid: r.sourceQid,
       stemPreview: r.stemPreview,
       userAnswer: r.userAnswer,
       correctAnswer: r.correctAnswer,
       timeSec: Math.round(r.timeSec),
     }));
 
-  const scoredSections = sections.filter((s) => s.total > 0);
+  const gradableSections = sections.filter((s) => s.total > 0 && s.correct + s.wrong + s.unanswered > 0);
+  const scoredSections = gradableSections.length > 0 ? gradableSections : sections.filter((s) => s.total > 0);
   const sortedByAcc = [...scoredSections].sort((a, b) => a.accuracy - b.accuracy);
   const weakestSection = sortedByAcc[0] || null;
   const strongestSection = sortedByAcc[sortedByAcc.length - 1] || null;
 
   return {
+    mode: paper?.mode || 'full',
+    orderMode: paper?.orderMode || null,
     totalQuestions: questions.length,
     answeredCount,
     unansweredCount: questions.length - answeredCount,
@@ -739,8 +773,17 @@ export function exportXingceMarkdown(paper, attempt, precomputedAnalysis = null)
     `# ${paper?.title || '行测模考'} — 答题卡与诊断报告`,
     '',
     `- **交卷时间**：${dateStr}`,
-    `- **模块权重估分**：**${analysis.weightedScore} 分**（等权得分：${analysis.equalScore} 分）`,
   ];
+
+  if (paper?.mode === 'topic') {
+    const orderLabel =
+      paper.orderMode === 'shuffle' ? '乱序随机' : paper.orderMode === 'newest' ? '按年份最新' : '按题库顺序';
+    lines.push(`- **训练模式**：题型专项（${orderLabel}）`);
+  } else if (paper?.mode === 'wrongbook') {
+    lines.push(`- **训练模式**：错题重刷（${paper.orderMode === 'shuffle' ? '乱序' : '按模块顺序'}）`);
+  }
+
+  lines.push(`- **模块权重估分**：**${analysis.weightedScore} 分**（等权得分：${analysis.equalScore} 分）`);
 
   if (analysis.scoreRange.hasDisputedRange) {
     lines.push(
@@ -787,9 +830,13 @@ export function exportXingceMarkdown(paper, attempt, precomputedAnalysis = null)
     const qMap = new Map((paper?.questions || []).map((q) => [String(q.id), q]));
     for (const w of wrongItems) {
       const q = qMap.get(String(w.qid));
+      const srcTag =
+        q?.sourceShortTitle || q?.year
+          ? ` ｜ 来源：${q.sourceShortTitle || `${q.year}年真题`} 第${q.sourceQid ?? w.qid}题${q.subType ? `（${q.subType}）` : ''}`
+          : '';
       lines.push(
         `### 第 ${w.qid} 题（${w.sectionName}）`,
-        `- 我的作答：\`${w.userAnswer || '未作答'}\` ｜ 参考答案：\`${w.correctAnswer}\`${w.timeSec ? ` ｜ 用时：${Math.round(w.timeSec)}秒` : ''}`,
+        `- 我的作答：\`${w.userAnswer || '未作答'}\` ｜ 参考答案：\`${w.correctAnswer}\`${w.timeSec ? ` ｜ 用时：${Math.round(w.timeSec)}秒` : ''}${srcTag}`,
         `- 题干：${stripHtml(q?.stem || w.stemPreview)}`
       );
       if (q?.analysis) {
@@ -834,8 +881,9 @@ export function exportShenlunMarkdown(paper, attempt) {
       hasAi = true;
     }
 
+    const limitLabel = task.limitText || task.wordLimit || '';
     const block = [
-      `## ${task.label || task.id}：${task.title || ''}（满分 ${task.score || 0} 分｜${task.limitText || ''}）`,
+      `## ${task.label || task.id}：${task.title || ''}（满分 ${task.score || 0} 分${limitLabel ? `｜${limitLabel}` : ''}）`,
       '',
       `> **作答字数**：${charCount} 字${task.maxChars ? ` / 上限 ${task.maxChars} 字` : ''}`,
       '',
