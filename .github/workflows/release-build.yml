@@ -11,7 +11,7 @@ on:
       release_notes:
         description: '本次更新说明（可选）'
         required: false
-        default: '全端同步构建：Windows 桌面版（EXE）、Android 手机版（APK）及在线网页版'
+        default: '发布 Windows 桌面版（EXE）和 Android 手机版（APK）'
         type: string
   push:
     tags:
@@ -19,8 +19,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -275,51 +273,3 @@ jobs:
           name: 闽考小助手 ${{ needs.prepare-meta.outputs.tag }}
           body_path: release-notes.md
           files: release-assets/*
-
-  build-pages:
-    name: 构建 Pages 静态产物
-    needs: publish-release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: app/package-lock.json
-
-      - name: Build web app and bind repository metadata
-        working-directory: app
-        run: |
-          npm ci
-          npm run build
-          node -e "
-            const fs = require('fs');
-            const p = 'dist/download.html';
-            const html = fs.readFileSync(p, 'utf8').replace('<meta name=\"minkao-repo\" content=\"\" />', '<meta name=\"minkao-repo\" content=\"${{ github.repository }}\" />');
-            fs.writeFileSync(p, html);
-            fs.writeFileSync('dist/.nojekyll', '');
-          "
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: app/dist
-
-  deploy-pages:
-    name: 同步部署直链下载页与网页版 (Pages)
-    needs: build-pages
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4

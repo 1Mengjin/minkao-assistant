@@ -9,6 +9,7 @@ on:
       - 'app/src/**'
       - 'app/public/**'
       - 'app/index.html'
+      - 'app/vite.config.js'
       - 'app/package*.json'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
@@ -58,6 +59,7 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: app/dist
+          retention-days: 7
 
   deploy:
     name: 发布至 GitHub Pages
