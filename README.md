@@ -1,5 +1,7 @@
 # 闽考小助手 · 福建省考刷题与考情分析平台
 
+**[进入下载中心 · Windows 版（EXE）和 Android 版（APK）](https://1mengjin.github.io/minkao-assistant/download.html)**
+
 > **克制极简、纯本地存储的福建省考备考工具**  
 > 集「沉浸刷题」「多格式自主导卷」「2026 福建考情选岗定位」「错题复盘」「BYOK 申论 AI 批改」于一体。同一套内核支持 **网页版 / PWA**、**Windows 桌面端（.exe）** 与 **Android 手机端（.apk）**。
 
