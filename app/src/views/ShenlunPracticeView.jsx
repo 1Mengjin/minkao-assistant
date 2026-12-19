@@ -382,7 +382,12 @@ export function ShenlunPracticeView({
 
       setAiGrades((prev) => ({ ...prev, [activeTask.id]: grade }));
       setAiState({ loading: false, streamText: '', error: null });
-      onNotify?.(`AI 批改完成：${grade.totalScore} / ${grade.maxScore} 分`, 'success');
+      onNotify?.(
+        grade.totalScore !== null
+          ? `AI 批改完成：${grade.totalScore} / ${grade.maxScore} 分`
+          : 'AI 批改完成（已保留原始评语）',
+        'success'
+      );
     } catch (err) {
       setAiState({
         loading: false,

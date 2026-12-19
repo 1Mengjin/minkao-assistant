@@ -50,6 +50,14 @@ test('validateByokConfig 实时表单校验规则', () => {
 
   const badUrl = validateByokConfig({ providerId: 'custom', baseUrl: 'ftp://invalid', model: 'm1' });
   assert.equal(badUrl.valid, false);
+
+  const badMaxTokens = validateByokConfig({ providerId: 'deepseek', apiKey: 'sk-ok', maxTokens: 100 });
+  assert.equal(badMaxTokens.valid, false);
+  assert.ok(badMaxTokens.errors.some((e) => e.includes('maxTokens')));
+
+  const validMaxTokens = validateByokConfig({ providerId: 'deepseek', apiKey: 'sk-ok', maxTokens: 32768 });
+  assert.equal(validMaxTokens.valid, true);
+  assert.equal(validMaxTokens.resolved.maxTokens, 32768);
 });
 
 test('testConnection 正常连通（OpenAI 兼容 & Gemini 请求头鉴权）与精准错误分类', async () => {
@@ -226,4 +234,90 @@ test('gradeShenlunWithAI 支持流式回调、结构化解析与非 JSON 优雅�
   assert.equal(fallbackRes.parseFallback, true);
   assert.equal(fallbackRes.totalScore, null);
   assert.ok(fallbackRes.rawText.includes('整体不错'));
+});
+
+test('gradeShenlunWithAI 正确透传 maxTokens、拦截思考耗尽空响应并兼容非标准 content-type', async () => {
+  const task = {
+    id: 't2',
+    label: '第二题',
+    title: '综合分析',
+    score: 15,
+    prompt: '谈谈理解。',
+    rubric: [],
+  };
+
+  // 1) 默认 max_tokens 为 16384，支持自定义覆盖
+  let capturedBodies = [];
+  for (const cfg of [
+    { providerId: 'deepseek', apiKey: 'sk-ok', model: 'deepseek-flash' },
+    { providerId: 'deepseek', apiKey: 'sk-ok', model: 'deepseek-flash', maxTokens: 32768 },
+  ]) {
+    await gradeShenlunWithAI(cfg, {
+      task,
+      userAnswer: '作答测试',
+      customFetch: async (_url, init) => {
+        capturedBodies.push(JSON.parse(init.body));
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: '{"totalScore": 12, "maxScore": 15}' } }] }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      },
+    });
+  }
+  assert.equal(capturedBodies[0].max_tokens, 16384);
+  assert.equal(capturedBodies[1].max_tokens, 32768);
+
+  // 2) 推理耗尽 maxTokens 导致正文为空 -> 明确抛出 TRUNCATED_EMPTY
+  await assert.rejects(
+    () =>
+      gradeShenlunWithAI(
+        { providerId: 'deepseek', apiKey: 'sk-ok', model: 'deepseek-flash', maxTokens: 2048 },
+        {
+          task,
+          userAnswer: '作答测试',
+          onChunk: () => {},
+          customFetch: async () =>
+            createSseResponse([
+              `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: '思考中...' } }] })}\n\n`,
+              `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'length' }] })}\n\n`,
+              'data: [DONE]\n\n',
+            ]),
+        }
+      ),
+    (err) => err.errorType === 'TRUNCATED_EMPTY' && err.hint.includes('2048') && err.hint.includes('思考')
+  );
+
+  // 3) 代理返回 text/plain 包裹的普通 JSON 时仍可解析
+  const plainJsonRes = await gradeShenlunWithAI(
+    { providerId: 'deepseek', apiKey: 'sk-ok', model: 'deepseek-flash' },
+    {
+      task,
+      userAnswer: '作答测试',
+      onChunk: () => {},
+      customFetch: async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: '{"totalScore": 11, "maxScore": 15}' } }] }),
+          { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } }
+        ),
+    }
+  );
+  assert.equal(plainJsonRes.parseFallback, false);
+  assert.equal(plainJsonRes.totalScore, 11);
+
+  // 4) Gemini 跳过 thought: true 片段
+  const geminiRes = await gradeShenlunWithAI(
+    { providerId: 'gemini', apiKey: 'AIza-ok', model: 'gemini-2.5-flash' },
+    {
+      task,
+      userAnswer: '作答测试',
+      onChunk: () => {},
+      customFetch: async () =>
+        createSseResponse([
+          `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ thought: true, text: '内部思考{假json}' }] } }] })}\n\n`,
+          `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"totalScore": 13, "maxScore": 15}' }] }, finishReason: 'STOP' }] })}\n\n`,
+        ]),
+    }
+  );
+  assert.equal(geminiRes.parseFallback, false);
+  assert.equal(geminiRes.totalScore, 13);
 });

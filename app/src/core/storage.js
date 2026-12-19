@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     model: 'deepseek-chat',
     baseUrl: '',
     proxyUrl: '',
+    maxTokens: 16384,
     excludeKeyOnExport: true,
   },
   ui: {

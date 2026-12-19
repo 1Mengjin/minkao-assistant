@@ -164,6 +164,17 @@ export const SHENLUN_SYSTEM_PROMPT = `你是一位经验丰富的福建省公务
   "rewrittenSample": "精炼的高分改写示范"
 }`;
 
+export const DEFAULT_MAX_TOKENS = 16384;
+export const MIN_MAX_TOKENS = 512;
+export const MAX_MAX_TOKENS = 131072;
+
+export function normalizeMaxTokens(value, fallback = DEFAULT_MAX_TOKENS) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(MIN_MAX_TOKENS, Math.min(MAX_MAX_TOKENS, Math.round(num)));
+}
+
 export function getProviderPreset(providerId) {
   return PROVIDERS.find((p) => p.id === providerId) || PROVIDERS[PROVIDERS.length - 1];
 }
@@ -224,6 +235,7 @@ export function resolveByokConfig(config = {}) {
   const baseUrl = rawBase.replace(/\/+$/, '');
   const model = (config.model || preset.defaultModel || '').trim();
   const apiKey = String(config.apiKey || '').trim();
+  const maxTokens = normalizeMaxTokens(config.maxTokens);
 
   return {
     providerId: preset.id,
@@ -232,6 +244,7 @@ export function resolveByokConfig(config = {}) {
     baseUrl,
     model,
     apiKey,
+    maxTokens,
     apiKeyRequired: preset.apiKeyRequired,
     extraHeaders: config.extraHeaders && typeof config.extraHeaders === 'object' ? config.extraHeaders : {},
   };
@@ -261,6 +274,13 @@ export function validateByokConfig(config = {}) {
 
   if (resolved.apiKey && /\s/.test(resolved.apiKey)) {
     errors.push('API Key 中包含多余空格或换行，请重新粘贴');
+  }
+
+  if (config.maxTokens !== undefined && config.maxTokens !== null && config.maxTokens !== '') {
+    const rawMax = Number(config.maxTokens);
+    if (!Number.isFinite(rawMax) || rawMax < MIN_MAX_TOKENS || rawMax > MAX_MAX_TOKENS) {
+      errors.push(`最大输出 Token（maxTokens）需在 ${MIN_MAX_TOKENS}–${MAX_MAX_TOKENS} 之间`);
+    }
   }
 
   const preset = getProviderPreset(resolved.providerId);
@@ -347,7 +367,7 @@ function classifyFetchException(err, timedOut, userAborted) {
   };
 }
 
-function buildRequestSpec(resolved, { systemPrompt, userPrompt, temperature = 0.2, maxTokens = 2048, stream = false, jsonMode = false }) {
+function buildRequestSpec(resolved, { systemPrompt, userPrompt, temperature = 0.2, maxTokens = DEFAULT_MAX_TOKENS, stream = false, jsonMode = false }) {
   if (resolved.protocol === 'gemini') {
     const action = stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
     const url = `${resolved.baseUrl}/models/${encodeURIComponent(resolved.model)}:${action}`;
@@ -395,77 +415,160 @@ function buildRequestSpec(resolved, { systemPrompt, userPrompt, temperature = 0.
   return { url, headers, body };
 }
 
+function parseSseLines(lines, protocol, state, onChunk) {
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || !line.startsWith('data:')) continue;
+    const dataStr = line.slice(5).trim();
+    if (!dataStr || dataStr === '[DONE]') continue;
+
+    let parsed;
+    try {
+      parsed = JSON.parse(dataStr);
+    } catch {
+      continue;
+    }
+
+    state.sawSseData = true;
+    let delta = '';
+    if (protocol === 'gemini') {
+      const candidate = parsed?.candidates?.[0];
+      if (candidate?.finishReason) state.finishReason = candidate.finishReason;
+      const parts = candidate?.content?.parts;
+      if (Array.isArray(parts)) {
+        const textParts = [];
+        for (const p of parts) {
+          if (p?.thought) {
+            state.sawReasoning = true;
+          } else if (p?.text) {
+            textParts.push(p.text);
+          }
+        }
+        delta = textParts.join('');
+      }
+    } else {
+      const choice = parsed?.choices?.[0];
+      if (choice?.finish_reason) state.finishReason = choice.finish_reason;
+      if (choice?.delta?.reasoning_content) state.sawReasoning = true;
+      // OpenAI 兼容格式（忽略 reasoning_content，避免污染最终 JSON 结构）
+      delta = choice?.delta?.content || '';
+    }
+
+    if (delta) {
+      state.fullText += delta;
+      if (typeof onChunk === 'function') {
+        onChunk(delta, state.fullText);
+      }
+    }
+  }
+}
+
 /**
- * 读取 SSE 流并按协议增量提取文本
+ * 读取 SSE 流并按协议增量提取文本与截断状态
  */
 async function readSseStream(response, protocol, onChunk) {
+  const state = {
+    fullText: '',
+    finishReason: '',
+    sawReasoning: false,
+    sawSseData: false,
+  };
   const reader = response.body?.getReader?.();
   if (!reader) {
     const text = await response.text();
-    if (onChunk && text) onChunk(text, text);
-    return text;
+    if (/^data:/m.test(text)) {
+      parseSseLines(text.split(/\r?\n/), protocol, state, onChunk);
+      return state;
+    }
+    try {
+      const json = JSON.parse(text);
+      const extracted = extractNonStreamMeta(json, protocol);
+      if (extracted.text && typeof onChunk === 'function') onChunk(extracted.text, extracted.text);
+      return {
+        fullText: extracted.text,
+        finishReason: extracted.finishReason,
+        sawReasoning: extracted.sawReasoning,
+        sawSseData: false,
+      };
+    } catch {
+      if (text && typeof onChunk === 'function') onChunk(text, text);
+      return { ...state, fullText: text };
+    }
   }
 
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
-  let fullText = '';
+  let rawBuffer = '';
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    const decoded = decoder.decode(value, { stream: true });
+    buffer += decoded;
+    if (!state.sawSseData && rawBuffer.length < 256 * 1024) {
+      rawBuffer += decoded;
+    }
 
     const lines = buffer.split(/\r?\n/);
     buffer = lines.pop() || '';
+    parseSseLines(lines, protocol, state, onChunk);
+  }
 
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line || !line.startsWith('data:')) continue;
-      const dataStr = line.slice(5).trim();
-      if (!dataStr || dataStr === '[DONE]') continue;
+  if (buffer.trim()) {
+    parseSseLines([buffer], protocol, state, onChunk);
+  }
 
-      let parsed;
-      try {
-        parsed = JSON.parse(dataStr);
-      } catch {
-        continue;
+  // 某些代理返回非标准 content-type 且实际为普通 JSON 响应时，平滑兜底解析
+  if (!state.sawSseData && !state.fullText && rawBuffer.trim()) {
+    try {
+      const json = JSON.parse(rawBuffer);
+      const extracted = extractNonStreamMeta(json, protocol);
+      state.fullText = extracted.text;
+      state.finishReason = extracted.finishReason;
+      state.sawReasoning = extracted.sawReasoning;
+      if (state.fullText && typeof onChunk === 'function') {
+        onChunk(state.fullText, state.fullText);
       }
-
-      let delta = '';
-      if (protocol === 'gemini') {
-        const parts = parsed?.candidates?.[0]?.content?.parts;
-        if (Array.isArray(parts)) {
-          delta = parts.map((p) => p?.text || '').join('');
-        }
-      } else {
-        // OpenAI 兼容格式（忽略 reasoning_content，避免污染最终 JSON 结构）
-        delta = parsed?.choices?.[0]?.delta?.content || '';
-      }
-
-      if (delta) {
-        fullText += delta;
-        if (typeof onChunk === 'function') {
-          onChunk(delta, fullText);
-        }
-      }
+    } catch {
+      // 保留空状态交由调用方统一报错
     }
   }
 
-  return fullText;
+  return state;
 }
 
 /**
- * 提取非流式响应正文
+ * 提取非流式响应正文与状态元信息
  */
-function extractNonStreamText(json, protocol) {
+function extractNonStreamMeta(json, protocol) {
   if (protocol === 'gemini') {
-    const parts = json?.candidates?.[0]?.content?.parts;
+    const candidate = json?.candidates?.[0];
+    const parts = candidate?.content?.parts;
+    let sawReasoning = false;
+    let text = '';
     if (Array.isArray(parts)) {
-      return parts.map((p) => p?.text || '').join('');
+      const textParts = [];
+      for (const p of parts) {
+        if (p?.thought) {
+          sawReasoning = true;
+        } else if (p?.text) {
+          textParts.push(p.text);
+        }
+      }
+      text = textParts.join('');
     }
-    return '';
+    return {
+      text,
+      finishReason: candidate?.finishReason || '',
+      sawReasoning,
+    };
   }
-  return json?.choices?.[0]?.message?.content || '';
+  const choice = json?.choices?.[0];
+  return {
+    text: choice?.message?.content || '',
+    finishReason: choice?.finish_reason || '',
+    sawReasoning: Boolean(choice?.message?.reasoning_content),
+  };
 }
 
 /**
@@ -796,14 +899,15 @@ export async function gradeShenlunWithAI(config, payload = {}) {
 
   const { resolved } = validation;
   const wantStream = typeof onChunk === 'function';
-  const timeoutMs = payload.timeoutMs || config?.timeoutMs || 90000;
+  const effectiveMaxTokens = normalizeMaxTokens(payload.maxTokens ?? resolved.maxTokens);
+  const timeoutMs = payload.timeoutMs || config?.timeoutMs || 120000;
   const userPrompt = buildShenlunUserPrompt({ task, materialSummary, userAnswer });
 
   const spec = buildRequestSpec(resolved, {
     systemPrompt: SHENLUN_SYSTEM_PROMPT,
     userPrompt,
     temperature: 0.2,
-    maxTokens: 2048,
+    maxTokens: effectiveMaxTokens,
     stream: wantStream,
     jsonMode: resolved.protocol === 'gemini',
   });
@@ -846,22 +950,46 @@ export async function gradeShenlunWithAI(config, payload = {}) {
   }
 
   let rawText = '';
+  let finishReason = '';
+  let sawReasoning = false;
   const contentType = response.headers?.get?.('content-type') || '';
   if (wantStream && (contentType.includes('text/event-stream') || response.body?.getReader)) {
     // 若服务端实际返回 JSON 而非 SSE，平滑降级读取
     if (contentType.includes('application/json')) {
       const json = await response.json();
-      rawText = extractNonStreamText(json, resolved.protocol);
+      const extracted = extractNonStreamMeta(json, resolved.protocol);
+      rawText = extracted.text;
+      finishReason = extracted.finishReason;
+      sawReasoning = extracted.sawReasoning;
       if (rawText) onChunk(rawText, rawText);
     } else {
-      rawText = await readSseStream(response, resolved.protocol, onChunk);
+      const streamRes = await readSseStream(response, resolved.protocol, onChunk);
+      rawText = streamRes.fullText;
+      finishReason = streamRes.finishReason;
+      sawReasoning = streamRes.sawReasoning;
     }
   } else {
     const json = await response.json();
-    rawText = extractNonStreamText(json, resolved.protocol);
+    const extracted = extractNonStreamMeta(json, resolved.protocol);
+    rawText = extracted.text;
+    finishReason = extracted.finishReason;
+    sawReasoning = extracted.sawReasoning;
     if (wantStream && rawText) {
       onChunk(rawText, rawText);
     }
+  }
+
+  if (!String(rawText || '').trim()) {
+    const isLengthTruncated = finishReason === 'length' || finishReason === 'MAX_TOKENS';
+    const hint = isLengthTruncated
+      ? `模型输出被 maxTokens（${effectiveMaxTokens}）截断，正文为空${sawReasoning ? '（思考过程已耗尽全部额度）' : ''}。请在「设置」中调大「最大输出 Token（maxTokens）」后重试，或改用非推理模型。`
+      : sawReasoning
+        ? `模型仅返回了思考过程，未输出正文内容（可能受 maxTokens=${effectiveMaxTokens} 限制或被中途截断）。请在「设置」中调大「最大输出 Token（maxTokens）」后重试。`
+        : '接口返回成功（HTTP 200），但未解析到有效正文内容。若使用推理模型（如 deepseek-flash / R1），请在「设置」中调大 maxTokens 后重试；或检查接口返回格式。';
+    const err = new Error(hint);
+    err.errorType = isLengthTruncated ? 'TRUNCATED_EMPTY' : 'EMPTY_RESPONSE';
+    err.hint = hint;
+    throw err;
   }
 
   const parsedObj = extractJsonFromLLMText(rawText);

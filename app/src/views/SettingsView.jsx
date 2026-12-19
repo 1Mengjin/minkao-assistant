@@ -1,6 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   CLOUDFLARE_WORKER_TEMPLATE,
+  DEFAULT_MAX_TOKENS,
+  MAX_MAX_TOKENS,
+  MIN_MAX_TOKENS,
   PROVIDERS,
   getProviderPreset,
   isNativeRuntime,
@@ -286,6 +289,31 @@ export function SettingsView({
               若遇浏览器 CORS 拦截，可填入自建 Cloudflare Worker 或 One-API 地址。
             </span>
           </div>
+        </div>
+
+        <div className="field" style={{ maxWidth: 360 }}>
+          <label className="field-label" htmlFor="byok-max-tokens">
+            最大输出 Token（maxTokens）
+          </label>
+          <input
+            id="byok-max-tokens"
+            type="number"
+            min={MIN_MAX_TOKENS}
+            max={MAX_MAX_TOKENS}
+            step={512}
+            className={`input tabular ${
+              validation.errors.some((e) => e.includes('maxTokens')) ? 'is-error' : ''
+            }`}
+            placeholder={String(DEFAULT_MAX_TOKENS)}
+            value={byok.maxTokens ?? DEFAULT_MAX_TOKENS}
+            onChange={(e) => {
+              const raw = e.target.value;
+              handleByokField('maxTokens', raw === '' ? '' : Number(raw));
+            }}
+          />
+          <span className="field-hint">
+            默认 {DEFAULT_MAX_TOKENS}。deepseek-flash / R1 等推理模型的思考过程计入此额度，若提示截断或正文为空可调大至 32768。
+          </span>
         </div>
 
         {/* 实时校验错误或提示 */}
