@@ -578,7 +578,7 @@
   overflow-y: auto;
   min-height: 220px;
   max-height: 480px;
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-2);
   background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -586,11 +586,11 @@
 
 .grid-paper {
   display: grid;
-  grid-template-columns: repeat(25, minmax(22px, 1fr));
+  grid-template-columns: repeat(25, minmax(18px, 1fr));
   border-top: 1px solid rgba(31, 78, 95, 0.25);
   border-left: 1px solid rgba(31, 78, 95, 0.25);
   background: #FFFFFF;
-  min-width: 550px;
+  min-width: 450px;
 }
 
 .grid-cell {
@@ -601,7 +601,7 @@
   align-items: center;
   justify-content: center;
   font-family: var(--font-serif);
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-primary);
   position: relative;
 }

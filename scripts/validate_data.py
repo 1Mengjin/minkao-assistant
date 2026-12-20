@@ -25,6 +25,7 @@ EXPECTED_TREND_MODULES = ["sec1", "sec2", "sec3", "sec4", "sec5", "sec6", "shenl
 EXPECTED_TREND_RANGES = ("5y", "3y", "all")
 SEC6_MATERIAL_TAGS = {"综合资料", "文字资料", "统计表", "统计图", "图表资料", "表格资料"}
 ASSET_REF_RE = re.compile(r"\./data/papers/assets/[^\s\"'<>)]+")
+MD_ESCAPE_RE = re.compile(r"\\([~*_\-])")
 
 # 解析末尾结论答案提取正则（按出现顺序取最后一次命中作为该题解析结论）
 ANALYSIS_CONCLUSION_RE = re.compile(
@@ -176,6 +177,7 @@ def validate_xingce_paper(meta: dict, verified_assets: set[Path]) -> int:
         assert q["sectionId"] in sec_ids, f"{pid} Q{idx} 无效 sectionId"
         assert isinstance(q["stem"], str) and q["stem"].strip(), f"{pid} Q{idx} 题干为空"
         assert "![" not in q["stem"] and "<ins>" not in q["stem"], f"{pid} Q{idx} 题干残留原始标签"
+        assert not MD_ESCAPE_RE.search(q["stem"]), f"{pid} Q{idx} 题干残留 Markdown 转义符"
         assert isinstance(q.get("subType"), str) and q["subType"].strip(), f"{pid} Q{idx} 缺少 subType"
 
         opts = q["options"]
@@ -185,6 +187,7 @@ def validate_xingce_paper(meta: dict, verified_assets: set[Path]) -> int:
                 f"{pid} Q{idx} 缺少选项 {opt_k}"
             )
             assert "![" not in opts[opt_k] and "<ins>" not in opts[opt_k], f"{pid} Q{idx} 选项 {opt_k} 残留原始标签"
+            assert not MD_ESCAPE_RE.search(opts[opt_k]), f"{pid} Q{idx} 选项 {opt_k} 残留 Markdown 转义符"
             if "<img " in opts[opt_k]:
                 opt_has_img = True
                 assert q.get("isHtmlOpts") is True, f"{pid} Q{idx} 选项含图但 isHtmlOpts!=True"
@@ -228,6 +231,7 @@ def validate_xingce_paper(meta: dict, verified_assets: set[Path]) -> int:
         if not analysis_text:
             missing_analysis_ids.append(idx)
         else:
+            assert not MD_ESCAPE_RE.search(analysis_text), f"{pid} Q{idx} 解析残留 Markdown 转义符"
             # 永久性答案 vs 解析结论一致性校验
             conclusion = extract_analysis_conclusion(analysis_text)
             if conclusion is not None and conclusion != q["answer"]:
@@ -250,6 +254,9 @@ def validate_xingce_paper(meta: dict, verified_assets: set[Path]) -> int:
         assert with_img_count == 9, f"fj-2026-xingce 期望 9 道带图题（含选项图），实际 {with_img_count}"
         assert not missing_analysis_ids, f"fj-2026-xingce 缺失解析题号: {missing_analysis_ids}"
         assert not any(p == pid for p, _ in ANSWER_ANALYSIS_WHITELIST), "2026 年严禁进入白名单"
+        mat2_html = mat_by_id["mat2"]["html"]
+        assert '<figure class="material-figure">' in mat2_html, "fj-2026-xingce mat2 缺少原高清表格图"
+        assert "<table" not in mat2_html, "fj-2026-xingce mat2 残留冗余 HTML 表格"
 
     return len(questions)
 

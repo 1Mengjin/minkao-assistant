@@ -358,6 +358,14 @@ def copy_asset_image(md_path: Path, rel_img_path: str, paper_id: str, copied_map
     return f"./data/papers/assets/{paper_id}/{fname}"
 
 
+MD_ESCAPE_RE = re.compile(r"\\([~*_\-])")
+
+
+def unescape_md_chars(text: str) -> str:
+    """安全还原残留的 Markdown 原始转义符（\\~、\\*、\\_、\\-）。"""
+    return MD_ESCAPE_RE.sub(r"\1", text)
+
+
 def clean_plain_text(text: str, keep_underline_brackets: bool = True) -> str:
     """将 Markdown 中的 <ins> 等标签清理为干净纯文本，杜绝前端裸露 HTML 标签。"""
     s = text.replace("\r\n", "\n")
@@ -368,6 +376,7 @@ def clean_plain_text(text: str, keep_underline_brackets: bool = True) -> str:
     else:
         s = re.sub(r"<ins>(.*?)</ins>", r"\1", s, flags=re.S)
     s = s.replace("&nbsp;", " ")
+    s = unescape_md_chars(s)
     s = re.sub(r"\n{3,}", "\n\n", s)
     return s.strip()
 
@@ -413,7 +422,7 @@ def format_option_value(
     work = re.sub(r"<ins>(?:&nbsp;|\s)+</ins>", lambda _: _stash("　"), work)
     work = re.sub(
         r"<ins>(.*?)</ins>",
-        lambda m: _stash(f"<u>{html_lib.escape(m.group(1))}</u>"),
+        lambda m: _stash(f"<u>{html_lib.escape(unescape_md_chars(m.group(1)))}</u>"),
         work,
         flags=re.S,
     )
@@ -425,6 +434,7 @@ def format_option_value(
         work,
     )
     work = work.replace("&nbsp;", " ")
+    work = unescape_md_chars(work)
     escaped = html_lib.escape(work)
     for key, snippet in tokens:
         escaped = escaped.replace(key, snippet)
@@ -454,16 +464,17 @@ def inline_md_to_html(
     work = re.sub(r"<ins>(?:&nbsp;|\s)+</ins>", "________", work)
     work = re.sub(
         r"<ins>(.*?)</ins>",
-        lambda m: _stash(f"<u>{html_lib.escape(m.group(1))}</u>"),
+        lambda m: _stash(f"<u>{html_lib.escape(unescape_md_chars(m.group(1)))}</u>"),
         work,
         flags=re.S,
     )
     work = re.sub(
         r"\*\*(.+?)\*\*",
-        lambda m: _stash(f"<strong>{html_lib.escape(m.group(1))}</strong>"),
+        lambda m: _stash(f"<strong>{html_lib.escape(unescape_md_chars(m.group(1)))}</strong>"),
         work,
     )
     work = work.replace("&nbsp;", " ")
+    work = unescape_md_chars(work)
     escaped = html_lib.escape(work)
     for key, snippet in tokens:
         escaped = escaped.replace(key, snippet)
@@ -819,6 +830,19 @@ def build_xingce_2026_curated() -> tuple[dict, dict]:
     for sec in paper["sections"]:
         if sec["id"] in RECOMMENDED_MINUTES_6MOD:
             sec["recommendedMinutes"] = RECOMMENDED_MINUTES_6MOD[sec["id"]]
+
+    # 仅针对 fj-2026-xingce 的 mat2 去重：若同时含原高清表格图与冗余 HTML 表格，仅保留原高清表格图
+    for mat in paper.get("materials", []):
+        if mat.get("id") == "mat2":
+            m_html = mat.get("html", "")
+            if '<figure class="material-figure">' in m_html and '<table class="material-table">' in m_html:
+                cleaned_html = re.sub(
+                    r'<table class="material-table">.*?</table>',
+                    "",
+                    m_html,
+                    flags=re.S,
+                )
+                mat["html"] = re.sub(r"\n{2,}", "\n", cleaned_html).strip()
 
     img_q_cnt = sum(
         1
