@@ -11,7 +11,7 @@
 app/public/data/
 ├── papers/
 │   ├── index.json               # 内置试卷总索引（50套：2008–2026，25行测 + 25申论）
-│   ├── fj-2026-xingce.json      # 2026 精校行测真题（120题 + 9图 + 争议题标注 + 解析）
+│   ├── fj-2026-xingce.json      # 2026 福建行测粉笔精校完整版（120题 + 9带图题 + 逐项解析，唯一权威同源）
 │   ├── fj-2026-shenlun.json     # 2026 精校申论真题（4材料 + 4大题 + 采分点 + 参考答案）
 │   ├── fj-2008..2025-*.json     # 2008–2025 福建省考历年真题（48套）
 │   └── assets/<paper-id>/       # 本地化静态配图资产（JSON 内仅存相对路径，杜绝体积膨胀）
@@ -19,7 +19,8 @@ app/public/data/
 │   ├── index.json               # 跨年份行测题型专项题库总索引（3,024题，覆盖6大模块）
 │   └── sec1.json .. sec6.json   # 六大模块分库（sec6 含全局唯一 materialId 与 materials 字典）
 └── fujian/
-    └── kaoqing.json             # 福建真实考情、地市分位统计与岗位数据库（建议 ≤ 800KB）
+    ├── kaoqing.json             # 福建真实考情、地市分位统计与岗位数据库（建议 ≤ 800KB）
+    └── exam_trends.json         # 福建命题与考点频次聚合包（7模块 × 3窗口，紧凑 JSON 约 270KB / gzip 16KB）
 ```
 
 - **内置题库（只读）**：通过相对路径 `./data/papers/index.json` 按需拉取，进入某套卷时再加载对应 `paper.file`（支持 PWA 离线缓存）。
@@ -252,6 +253,29 @@ app/public/data/
 - **提分换算建议**：当 `delta < 0`（或接近临界），计算差值 `gap = Math.abs(delta)`，按 `scoreRule.moduleWeights` 中「提分性价比优先（资料分析 `1.07分/题` → 判断推理 `0.9分/题` → 言语理解 `0.8分/题`）」换算出整数题数建议（如 `Math.ceil(gap / 1.07)` 题）。
 - **体积红线**：`kaoqing.json` 建议控制在 **`<= 800 KB`**（通过精简冗余长文本或筛选高价值代表岗位实现），保障手机端弱网与首次打开秒级响应。
 
+### 5.3 福建命题与考点频次聚合包（`data/fujian/exam_trends.json`）
+
+由 `scripts/build_papers.py` 的 `build_exam_trends()` 基于全部 50 套历年真题（25 行测 + 25 申论）构建，供福建考情页二级 Tab「命题与考频」按需加载（严格 JSON，禁用 `NaN`/`Infinity`）：
+
+- **顶层结构**：
+  - `version`（固定 `"1.0"`）、`generatedAt`（ISO-8601 时间戳）
+  - `meta`：`{ xingcePaperCount, shenlunPaperCount, xingceQuestionCount, xingceAnnotatedCount, shenlunTaskCount, shenlunAnnotatedCount, yearRange: [2008, 2026], honestyNote }`
+  - `ranges`：三档统计窗口 `5y`（近5年 `2022–2026`）、`3y`（近3年 `2024–2026`）、`all`（全部 `2008–2026`），每项含 `{ label, minYear, maxYear }`
+  - `modules`：固定按 `sec1`..`sec6`、`shenlun` 顺序排列，每项含 `{ id, name, subject ("xingce"|"shenlun"), byRange }`
+- **`byRange["5y" | "3y" | "all"]` 结构**：
+  - `totalQuestions`、`annotatedQuestions`、`years`（该模块在此窗口内实际存在的升序年份数组）、`yearCount`（`= years.length`）、`summary`（≤ 55 字客观中文摘要，禁用“预测必考”）、`subTypes`（按 `count` 降序）、`knowledgePoints`（按 `count` 降序；`shenlun` 恒为 `[]`）。
+  - 单条统计项字段：`{ name, count, pct, yearHits, totalYears, byYear: [{ year, count }], filterType ("subType"|"knowledgePoint"), filterValue, parentSubType? }`（`knowledgePoint` 项附加出现频次最高的所属 `parentSubType`）。
+- **多标签拆分与去噪口径**：
+  - 行测题 `knowledgePoint` 按顿号 `、` 拆分并 `trim()`、同题内去重后分别计次；占比分母为当前窗口已标注题量 `annotatedQuestions`（`subTypes` 以有 `subType` 标注题量为分母）。
+  - **`sec6`（资料分析）**：剥离材料形态标签 `{"综合资料", "文字资料", "统计表", "统计图", "图表资料", "表格资料"}`；剥离后非空则仅统计剩余实质考点。
+  - **`sec3`（言语理解）**：同一题拆分后标签数 `> 1` 时，剥离外壳题型标签 `{"实词填空", "混搭填空", "成语填空"}`，保留真正解题考点；若仅含外壳标签则保留以防丢题。
+- **诚实分母与申论口径**：
+  - **`sec1`（政治理论）** 2025 年起独立成模块，因此在 `5y` / `3y` / `all` 三个窗口下 `years` 均诚实记录为 `[2025, 2026]`、`totalYears === 2`（前端展示 `x/2年`，不虚构为 `x/5年`）。
+  - **`shenlun`（申论）** 仅统计大题 `subType`（过滤空串，`annotatedQuestions` 如实记录有效标注数），`knowledgePoints` 恒为 `[]`。
+- **与专项训练引擎（`training.js`）闭环契约**：
+  - 前端点击「刷专项」时，按条目 `filterType` 传入 `subType` 或 `knowledgePoint` 及当前 `yearRange`。
+  - `training.js` 的 `matchesKnowledgePoint(q, knowledgePoint)` 将 `q.knowledgePoint` 按 `'、'` 拆分为原子标签集合并执行**精确成员匹配**（禁止子串误匹配，如 `几何公式类-平面图形` 不会误中 `几何公式类-立体图形`）；支持单字符串与数组（OR）形态，空值或 `'all'` 保持 100% 向后兼容；`buildTopicPracticePaper` 透传 `topicConfig.knowledgePoint` 并在标题中优先展示该考点名。
+
 ---
 
 ## 6. 解析器校验规则与容错契约（`schema.js` & `parser.js`）
@@ -286,6 +310,19 @@ app/public/data/
 }
 ```
 并配套提供 `patchQuestion(paper, qid, patch)` 纯函数，供可视化校对面板现场修补任意题目的题干、选项、答案或解析并实时重算 `issues` 与 `confidence`。
+
+### 6.3 构建期全库质量校验红线（`validate_data.py` & `schema.js`）
+
+除上述入库前实时校验外，内置题库构建流水线（`python scripts/build_all.py` / `scripts/validate_data.py`）与前端 Schema 测试执行以下永久性防回归断言：
+
+1. **全库 25 套行测（3,024 题）「答案 vs 解析结论一致性校验」**：通过 `ANALYSIS_CONCLUSION_RE` 提取每题 `analysis` 末尾结论答案并与 `q["answer"]` 严格比对；**2026 年严禁入白名单、必须 120/120 严格一致**；全库仅允许 4 道人工核实的历史原题瑕疵/双解析特例显式登记于 `ANSWER_ANALYSIS_WHITELIST`：
+   - `("fj-2025-xingce", 76)`（含解析一 `D` 与解析二 `A` 双解析）
+   - `("fj-2012-xingce-lk915", 120)`（原题选项不严谨，粉笔结论 `C`、`D` 均无法推出）
+   - `("fj-2018-xingce-xuandiaosheng", 100)`（原题四项均错，粉笔备注无正确答案）
+   - `("fj-2023-xingce", 115)`（原题争议，粉笔结论 `AD`）
+2. **Markdown 原始转义符归零校验**：构建阶段通过 `unescape_md_chars()`（避开 HTML 标签属性与图片 URL）还原残留的 `\~`、`\*`、`\_`、`\-`（覆盖 `clean_plain_text`、`format_option_value`、`inline_md_to_html` 含 `<u>`/`<strong>` 内文本，累计清洗 670 处至 0 处）；`validate_data.py` 强制断言全部 25 套行测的 `stem` / `options` / `analysis` 不含 `\\[~*_\-]`。
+3. **`fj-2026-xingce` `mat2` 材料去重校验**：构建阶段仅针对 `fj-2026-xingce` 的 `mat2` 在同时存在 `<figure class="material-figure">` 与 `<table class="material-table">` 时剥离冗余 HTML 表格（保留原高清表格图及全库其余 26 张独立材料表格）；`validate_data.py` 断言 `mat2` 含 `<figure class="material-figure">` 且不含 `<table`。
+4. **选项内配图统计契约（`schema.js`）**：`validateXingcePaper` 除检测 `q.img` / `q.imgs` 外，同步扫描 `q.options` 各值是否含 `/<img\b/i`，确保仅选项含图的题目（如 `fj-2026-xingce` Q109 的 4 张饼图）准确计入 `stats.withImageCount`（验证 `fj-2026-xingce` 的 `withImageCount === 9`）。
 
 ---
 
