@@ -475,6 +475,10 @@
   flex: 1;
 }
 
+.shenlun-pane-scroll > .textarea {
+  flex-shrink: 0;
+}
+
 .material-paragraph {
   font-size: var(--reading-size);
   line-height: 1.85;
@@ -569,7 +573,11 @@
 
 /* 25 格/行 仿申论方格纸 */
 .grid-paper-wrap {
+  flex-shrink: 0;
   overflow-x: auto;
+  overflow-y: auto;
+  min-height: 220px;
+  max-height: 480px;
   padding: var(--space-3);
   background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);

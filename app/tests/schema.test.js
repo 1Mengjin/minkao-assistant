@@ -316,6 +316,50 @@ test('validatePaper 兼容 3 题历年申论卷、空 rubric 且带 referenceAns
   assert.equal(res.stats.referenceAnswerTaskCount, 3);
 });
 
+test('validatePaper 统计选项内 <img> 为带图题（isHtmlOpts: true 且 img/imgs 为空）', () => {
+  const paper = {
+    id: 'xc-opt-img',
+    title: '选项配图测试卷',
+    subject: 'xingce',
+    durationMinutes: 10,
+    totalScore: 100,
+    sections: [{ id: 'sec6', name: '资料分析', start: 1, end: 2, weight: 50, recommendedMinutes: 10 }],
+    materials: [],
+    questions: [
+      {
+        id: 1,
+        sectionId: 'sec6',
+        stem: '以下哪幅饼图最符合题意？',
+        img: '',
+        imgs: [],
+        isHtmlOpts: true,
+        options: {
+          A: '<img src="./data/papers/assets/test/a.png" alt="A">',
+          B: '<IMG src="./data/papers/assets/test/b.png" alt="B">',
+          C: '<img src="./data/papers/assets/test/c.png" alt="C">',
+          D: '<img src="./data/papers/assets/test/d.png" alt="D">',
+        },
+        answer: 'C',
+      },
+      {
+        id: 2,
+        sectionId: 'sec6',
+        stem: '普通纯文字题',
+        img: '',
+        imgs: [],
+        isHtmlOpts: false,
+        options: { A: '10%', B: '20%', C: '30%', D: '40%' },
+        answer: 'A',
+      },
+    ],
+  };
+
+  const res = validatePaper(paper);
+  assert.equal(res.valid, true, res.errors.join('; '));
+  assert.equal(res.warnings.length, 0, res.warnings.join('; '));
+  assert.equal(res.stats.withImageCount, 1);
+});
+
 test('集成校验：全量内置 papers/index.json 中的每份试卷均通过 validatePaper', () => {
   const indexPath = path.join(DATA_DIR, 'papers/index.json');
   if (!fs.existsSync(indexPath)) return;

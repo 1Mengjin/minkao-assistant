@@ -5,6 +5,7 @@
 - app/public/data/papers/fj-*.json (全部50套试卷 + 所有本地配图存在性)
 - app/public/data/banks/index.json & sec1.json..sec6.json (跨年份行测专项题库)
 - app/public/data/fujian/kaoqing.json (福建考情与岗位数据)
+- app/public/data/fujian/exam_trends.json (福建命题与考点频次统计)
 """
 
 from __future__ import annotations
@@ -20,7 +21,42 @@ PUBLIC_DIR = ROOT_DIR / "app" / "public"
 DATA_DIR = PUBLIC_DIR / "data"
 
 CANONICAL_SEC_IDS = {"sec1", "sec2", "sec3", "sec4", "sec5", "sec6"}
+EXPECTED_TREND_MODULES = ["sec1", "sec2", "sec3", "sec4", "sec5", "sec6", "shenlun"]
+EXPECTED_TREND_RANGES = ("5y", "3y", "all")
+SEC6_MATERIAL_TAGS = {"综合资料", "文字资料", "统计表", "统计图", "图表资料", "表格资料"}
 ASSET_REF_RE = re.compile(r"\./data/papers/assets/[^\s\"'<>)]+")
+
+# 解析末尾结论答案提取正则（按出现顺序取最后一次命中作为该题解析结论）
+ANALYSIS_CONCLUSION_RE = re.compile(
+    r"(?:"
+    r"故正确(?:答案|选项)(?:为|是)?\s*([A-D](?:\s*和\s*[A-D]|[A-D])?)"
+    r"|本题(?:正确)?答案(?:为|是)?\s*([A-D](?:\s*和\s*[A-D]|[A-D])?)"
+    r"|正确答案为\s*([A-D](?:\s*和\s*[A-D]|[A-D])?)"
+    r"|故答案(?:为|是)\s*([A-D](?:\s*和\s*[A-D]|[A-D])?)"
+    r"|故(?:本题)?选(?:择)?\s*([A-D])"
+    r"|(?:因此|所以)(?:本题)?(?:答案(?:为|是)|正确选项(?:为|是)|选(?:择)?)\s*([A-D])"
+    r"|只有\s*([A-D])\s*项符合"
+    r")(?![A-Za-z])"
+)
+
+# 仅限人工核实的历史真题原题瑕疵/双解析特例（2026 年严禁入白名单，必须 120/120 严格一致）
+ANSWER_ANALYSIS_WHITELIST: dict[tuple[str, int], str] = {
+    ("fj-2025-xingce", 76): "含解析一(D)与解析二(A)双解析，末句评论解析二导致正则末次命中A，主参考答案D",
+    ("fj-2012-xingce-lk915", 120): "原题选项不严谨，粉笔备注称C、D均无法推出（结论为C和D），参考答案标D",
+    ("fj-2018-xingce-xuandiaosheng", 100): "原题四个选项均错误，粉笔备注称无正确答案，参考答案标A",
+    ("fj-2023-xingce", 115): "原题争议，粉笔解析结论为AD，参考答案标A",
+}
+
+
+def extract_analysis_conclusion(analysis: str) -> str | None:
+    if not analysis:
+        return None
+    matches = list(ANALYSIS_CONCLUSION_RE.finditer(analysis))
+    if not matches:
+        return None
+    last = matches[-1]
+    raw = next((g for g in last.groups() if g), "")
+    return re.sub(r"\s*和\s*", "", raw).upper() if raw else None
 
 
 def load_strict_json(path: Path) -> dict:
@@ -131,8 +167,9 @@ def validate_xingce_paper(meta: dict, verified_assets: set[Path]) -> int:
     questions = data["questions"]
     assert len(questions) == meta["questionCount"], f"{pid} 题量与 index 不一致"
 
-    base64_img_count = 0
-    disputed_count = 0
+    with_img_count = 0
+    missing_analysis_ids: list[int] = []
+    answer_conflicts: list[str] = []
 
     for idx, q in enumerate(questions, start=1):
         assert q["id"] == idx, f"{pid} 题号不连续: 期望 {idx}，实际 {q['id']}"
@@ -142,12 +179,14 @@ def validate_xingce_paper(meta: dict, verified_assets: set[Path]) -> int:
         assert isinstance(q.get("subType"), str) and q["subType"].strip(), f"{pid} Q{idx} 缺少 subType"
 
         opts = q["options"]
+        opt_has_img = False
         for opt_k in ("A", "B", "C", "D"):
             assert opt_k in opts and isinstance(opts[opt_k], str) and opts[opt_k].strip(), (
                 f"{pid} Q{idx} 缺少选项 {opt_k}"
             )
             assert "![" not in opts[opt_k] and "<ins>" not in opts[opt_k], f"{pid} Q{idx} 选项 {opt_k} 残留原始标签"
             if "<img " in opts[opt_k]:
+                opt_has_img = True
                 assert q.get("isHtmlOpts") is True, f"{pid} Q{idx} 选项含图但 isHtmlOpts!=True"
                 check_html_asset_refs(opts[opt_k], f"{pid} Q{idx} opt {opt_k}", verified_assets)
 
@@ -167,7 +206,6 @@ def validate_xingce_paper(meta: dict, verified_assets: set[Path]) -> int:
         assert isinstance(imgs, list), f"{pid} Q{idx} imgs 应为数组"
         if q.get("img"):
             if q["img"].startswith("data:image/png;base64,"):
-                base64_img_count += 1
                 raw = base64.b64decode(q["img"].split(",", 1)[1])
                 assert raw[:8] == b"\x89PNG\r\n\x1a\n", f"{pid} Q{idx} PNG 解码校验失败"
             else:
@@ -177,24 +215,41 @@ def validate_xingce_paper(meta: dict, verified_assets: set[Path]) -> int:
             if not im.startswith("data:image/"):
                 verify_asset_path(im, f"{pid} Q{idx} imgs[]", verified_assets)
 
+        if q.get("img") or imgs or opt_has_img:
+            with_img_count += 1
+
         # 解析配图校验
         ana_imgs = q.get("analysisImgs", [])
         assert isinstance(ana_imgs, list), f"{pid} Q{idx} analysisImgs 应为数组"
         for im in ana_imgs:
             verify_asset_path(im, f"{pid} Q{idx} analysisImgs[]", verified_assets)
 
+        analysis_text = (q.get("analysis") or "").strip()
+        if not analysis_text:
+            missing_analysis_ids.append(idx)
+        else:
+            # 永久性答案 vs 解析结论一致性校验
+            conclusion = extract_analysis_conclusion(analysis_text)
+            if conclusion is not None and conclusion != q["answer"]:
+                if (pid, idx) not in ANSWER_ANALYSIS_WHITELIST:
+                    answer_conflicts.append(
+                        f"{pid} Q{idx}: answer={q['answer']} != analysis_conclusion={conclusion}"
+                    )
+
         if q.get("disputed"):
-            disputed_count += 1
             assert isinstance(q["altAnswers"], list) and len(q["altAnswers"]) >= 1
             for alt in q["altAnswers"]:
                 assert alt in ("A", "B", "C", "D") and alt != q["answer"]
-            assert q.get("analysis", "").strip()
+            assert analysis_text
+
+    assert not answer_conflicts, f"{pid} 存在答案与解析结论冲突: {answer_conflicts}"
 
     if pid == "fj-2026-xingce":
-        assert len(questions) == 120
-        assert len(sections) == 6
-        assert base64_img_count == 9, f"fj-2026-xingce 期望 9 张精校 Base64 图，实际 {base64_img_count}"
-        assert disputed_count >= 6, f"fj-2026-xingce 期望 >=6 道争议题，实际 {disputed_count}"
+        assert len(questions) == 120, f"fj-2026-xingce 期望 120 题，实际 {len(questions)}"
+        assert len(sections) == 6, f"fj-2026-xingce 期望 6 模块，实际 {len(sections)}"
+        assert with_img_count == 9, f"fj-2026-xingce 期望 9 道带图题（含选项图），实际 {with_img_count}"
+        assert not missing_analysis_ids, f"fj-2026-xingce 缺失解析题号: {missing_analysis_ids}"
+        assert not any(p == pid for p, _ in ANSWER_ANALYSIS_WHITELIST), "2026 年严禁进入白名单"
 
     return len(questions)
 
@@ -394,6 +449,119 @@ def validate_kaoqing() -> dict:
     return data
 
 
+def validate_exam_trends() -> dict:
+    p = DATA_DIR / "fujian" / "exam_trends.json"
+    assert p.exists(), f"缺少命题考频文件: {p}"
+    size_kb = p.stat().st_size / 1024
+    data = load_strict_json(p)
+
+    assert data.get("version") == "1.0", "exam_trends.json version 应为 1.0"
+    assert isinstance(data.get("generatedAt"), str) and data["generatedAt"].strip(), "缺少 generatedAt"
+
+    meta = data.get("meta", {})
+    for mk in (
+        "xingcePaperCount",
+        "shenlunPaperCount",
+        "xingceQuestionCount",
+        "xingceAnnotatedCount",
+        "shenlunTaskCount",
+        "shenlunAnnotatedCount",
+        "yearRange",
+        "honestyNote",
+    ):
+        assert mk in meta and meta[mk] not in (None, ""), f"exam_trends.meta 缺少字段 {mk}"
+    assert meta["yearRange"] == [2008, 2026], f"yearRange 异常: {meta['yearRange']}"
+
+    ranges = data.get("ranges", {})
+    for rk in EXPECTED_TREND_RANGES:
+        assert rk in ranges, f"exam_trends.ranges 缺少 {rk}"
+        for rf in ("label", "minYear", "maxYear"):
+            assert rf in ranges[rk], f"ranges.{rk} 缺少 {rf}"
+
+    modules = data.get("modules", [])
+    mod_ids = [m.get("id") for m in modules]
+    assert mod_ids == EXPECTED_TREND_MODULES, f"modules 顺序或数量异常: {mod_ids}"
+
+    xc_5y_total = 0
+    xc_5y_annotated = 0
+
+    for mod in modules:
+        mid = mod["id"]
+        expected_subj = "shenlun" if mid == "shenlun" else "xingce"
+        assert mod.get("subject") == expected_subj, f"{mid} subject 异常: {mod.get('subject')}"
+        assert isinstance(mod.get("name"), str) and mod["name"].strip(), f"{mid} name 为空"
+
+        by_range = mod.get("byRange", {})
+        assert set(EXPECTED_TREND_RANGES).issubset(by_range.keys()), f"{mid} 缺少时间窗口"
+
+        for rk in EXPECTED_TREND_RANGES:
+            r = by_range[rk]
+            years = r["years"]
+            assert years == sorted(years) and len(set(years)) == len(years), f"{mid}.{rk} years 非严格升序"
+            assert r["yearCount"] == len(years), f"{mid}.{rk} yearCount != len(years)"
+            summary = r["summary"]
+            assert isinstance(summary, str) and 0 < len(summary) <= 55, (
+                f"{mid}.{rk} summary 长度异常({len(summary)}): {summary}"
+            )
+            assert "预测必考" not in summary, f"{mid}.{rk} summary 含违规表述: {summary}"
+
+            if mid == "sec1":
+                assert r["yearCount"] == 2 and years == [2025, 2026], (
+                    f"sec1.{rk} 期望仅 2025-2026 两年，实际 {years}"
+                )
+
+            if mid != "shenlun" and rk == "5y":
+                xc_5y_total += r["totalQuestions"]
+                xc_5y_annotated += r["annotatedQuestions"]
+
+            if mid == "shenlun":
+                assert r["knowledgePoints"] == [], f"shenlun.{rk} knowledgePoints 应为空数组"
+
+            for field, exp_filter_type in (("subTypes", "subType"), ("knowledgePoints", "knowledgePoint")):
+                items = r[field]
+                prev_cnt = None
+                for item in items:
+                    assert item["name"].strip(), f"{mid}.{rk}.{field} 含空名称"
+                    assert item["filterType"] == exp_filter_type, f"{mid}.{rk}.{field} filterType 异常"
+                    assert item["filterValue"] == item["name"], f"{mid}.{rk}.{field} filterValue 不一致"
+                    if prev_cnt is not None:
+                        assert item["count"] <= prev_cnt, f"{mid}.{rk}.{field} 未按 count 降序"
+                    prev_cnt = item["count"]
+
+                    by_year = item["byYear"]
+                    assert [b["year"] for b in by_year] == years, f"{mid}.{rk}.{item['name']} byYear 年份不完整"
+                    assert sum(b["count"] for b in by_year) == item["count"], (
+                        f"{mid}.{rk}.{item['name']} byYear 求和 != count"
+                    )
+                    hits = sum(1 for b in by_year if b["count"] > 0)
+                    assert item["yearHits"] == hits and item["yearHits"] <= item["totalYears"], (
+                        f"{mid}.{rk}.{item['name']} yearHits 异常"
+                    )
+                    assert item["totalYears"] == r["yearCount"], (
+                        f"{mid}.{rk}.{item['name']} totalYears != yearCount"
+                    )
+                    if mid == "sec1":
+                        assert item["totalYears"] == 2, f"sec1.{rk}.{item['name']} totalYears 应为 2"
+
+                    if exp_filter_type == "knowledgePoint":
+                        assert "parentSubType" in item and isinstance(item["parentSubType"], str), (
+                            f"{mid}.{rk}.{item['name']} 缺少 parentSubType"
+                        )
+                        if mid == "sec6":
+                            assert item["name"] not in SEC6_MATERIAL_TAGS, (
+                                f"sec6.{rk} 残留材料形态噪声标签: {item['name']}"
+                            )
+
+    assert xc_5y_total == 600, f"5y 行测总题量期望 600，实际 {xc_5y_total}"
+    assert xc_5y_annotated == 600, f"5y 行测标注率期望 100%(600)，实际 {xc_5y_annotated}"
+
+    print(
+        f"[validate] fujian/exam_trends.json PASS (7 modules x 3 ranges, "
+        f"5y_xc={xc_5y_total}q 100% annotated, sec1=2y, sec6 denoised, {size_kb:.1f}KB)"
+    )
+    return data
+
+
 def main() -> None:
     index_data = validate_index()
     verified_assets: set[Path] = set()
@@ -408,11 +576,13 @@ def main() -> None:
 
     print(
         f"[validate] papers/*.json PASS (25 xingce={total_xc_q}q, 25 shenlun={total_sl_t} tasks, "
+        f"answer-analysis consistent w/ {len(ANSWER_ANALYSIS_WHITELIST)} historical whitelist, "
         f"{len(verified_assets)} local asset images verified)"
     )
 
     validate_banks(total_xc_q, verified_assets)
     validate_kaoqing()
+    validate_exam_trends()
     print("[validate] ALL CHECKS PASSED!")
 
 

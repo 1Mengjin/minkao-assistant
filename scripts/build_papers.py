@@ -3,11 +3,12 @@
 构建 2008–2026 福建省考历年真题数据包（50套：25行测 + 25申论）与跨年份行测专项题库。
 
 数据源：
-1. 2026 精校 HTML 真题（保留争议题区间估分标注、Base64 高清图、申论 100 分制采分点清单）：
-   - 2027届福建就业资料库/真题模拟试卷/2026福建省考_行测真题试卷.html
+1. 2026 福建行测（粉笔精校完整版，唯一权威同源）：
+   - 2027届福建就业资料库/真题模拟试卷/福建省考历年真题_2008-2026/2026/行测-统考.md
+   （120题全量配图与逐项解析，杜绝异源 HTML 拼接导致的题干/答案/解析冲突）
+2. 2026 福建申论精校 HTML 真题（保留 100 分制采分点清单，从 2026/申论-通用卷.md 补充参考答案、考点与解析）：
    - 2027届福建就业资料库/真题模拟试卷/2026福建省考_申论真题试卷.html
-   （同时从 2026/行测-统考.md 与 2026/申论-通用卷.md 补充每题解析、考点、参考答案）
-2. 2008–2025 历年真题 Markdown 集合（48套）：
+3. 2008–2025 历年真题 Markdown 集合（48套）：
    - 2027届福建就业资料库/真题模拟试卷/福建省考历年真题_2008-2026/<year>/*.md
 
 输出目录：
@@ -27,6 +28,7 @@ import json
 import re
 import shutil
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -34,7 +36,6 @@ WORKSPACE_DIR = ROOT_DIR.parent
 SOURCE_PAPER_DIR = WORKSPACE_DIR / "2027届福建就业资料库" / "真题模拟试卷"
 HISTORY_DIR = SOURCE_PAPER_DIR / "福建省考历年真题_2008-2026"
 
-XINGCE_2026_HTML = SOURCE_PAPER_DIR / "2026福建省考_行测真题试卷.html"
 SHENLUN_2026_HTML = SOURCE_PAPER_DIR / "2026福建省考_申论真题试卷.html"
 XINGCE_2026_MD = HISTORY_DIR / "2026" / "行测-统考.md"
 SHENLUN_2026_MD = HISTORY_DIR / "2026" / "申论-通用卷.md"
@@ -42,6 +43,15 @@ SHENLUN_2026_MD = HISTORY_DIR / "2026" / "申论-通用卷.md"
 OUT_PAPERS_DIR = ROOT_DIR / "app" / "public" / "data" / "papers"
 OUT_ASSETS_DIR = OUT_PAPERS_DIR / "assets"
 OUT_BANKS_DIR = ROOT_DIR / "app" / "public" / "data" / "banks"
+OUT_FUJIAN_DIR = ROOT_DIR / "app" / "public" / "data" / "fujian"
+
+SEC6_MATERIAL_TAGS = {"综合资料", "文字资料", "统计表", "统计图", "图表资料", "表格资料"}
+SEC3_SHELL_TAGS = {"实词填空", "混搭填空", "成语填空"}
+TREND_RANGES = (
+    ("5y", "近5年 (2022–2026)", 2022, 2026),
+    ("3y", "近3年 (2024–2026)", 2024, 2026),
+    ("all", "全部 (2008–2026)", 2008, 2026),
+)
 
 CANONICAL_SECTIONS = {
     "sec1": {"name": "政治理论", "baseWeight": 0.70, "baseMinutesPerQ": 0.60},
@@ -62,34 +72,6 @@ RECOMMENDED_MINUTES_6MOD = {
     "sec4": 12,
     "sec5": 32,
     "sec6": 22,
-}
-
-# 2026 回忆版常见机构争议题标注（用于前端“争议题区间估分”与解析提示）
-DISPUTED_QUESTIONS_2026 = {
-    24: {
-        "altAnswers": ["C"],
-        "analysis": "【回忆版争议提示】原回忆版试卷印刷未标出具体横线位置，若将“刘备”“关汉卿”“北魏地理学家郦道元”三处均划入横线，则无误项为3处（C）；若仅划入其中两处及错误项（“河南省”“唐代天文学家郭守敬”），则无误项为2处（B）。默认参考答案为B，备选C。",
-    },
-    76: {
-        "altAnswers": ["A"],
-        "analysis": "【回忆版图推争议提示】本题为图形推理回忆复原图，部分机构按对称轴/旋转规律判C，也有机构按局部元素位置平移判A。默认参考答案为C，备选A。",
-    },
-    77: {
-        "altAnswers": ["D"],
-        "analysis": "【回忆版图推争议提示】本题为图形推理回忆复原图，主流机构按黑白块/线条数量规律判A，少数机构按相邻求同规律判D。默认参考答案为A，备选D。",
-    },
-    78: {
-        "altAnswers": ["B"],
-        "analysis": "【回忆版图推争议提示】本题为图形序列交换位置题，因回忆复原图细节存在细微差异，主流答案判C，部分解析判B。默认参考答案为C，备选B。",
-    },
-    79: {
-        "altAnswers": ["D"],
-        "analysis": "【回忆版立体图推争议提示】本题考察8白4黑正方体组合长方体的外表面展开图，因展开面黑白位置在回忆复原中存在视角争议，主流答案判B，备选D。",
-    },
-    80: {
-        "altAnswers": ["A"],
-        "analysis": "【回忆版立体图推争议提示】本题考察双正方体组合长方体的外表面展开图匹配，主流机构解析判C，部分机构结合公共边方向判A。默认参考答案为C，备选A。",
-    },
 }
 
 # 2026 福建申论（通用卷）4 道大题采分点清单（各题分值之和严格等于 15 / 20 / 25 / 40）
@@ -825,151 +807,43 @@ def find_section_id(qid: int, sections: list[dict]) -> str:
     raise ValueError(f"题号 {qid} 未匹配到任何模块")
 
 
-def parse_xingce_md_questions_only(md_path: Path, paper_id: str) -> dict[int, dict]:
-    """解析 2026 行测 MD 的逐题解析、考点，供富化精校 HTML 版 fj-2026-xingce。"""
-    text = md_path.read_text(encoding="utf-8")
-    copied_map: dict[str, str] = {}
-    out: dict[int, dict] = {}
-    parts = re.split(r"(?=^### 第 \d+ 题)", text, flags=re.M)[1:]
-    for part in parts:
-        m_num = re.match(r"^### 第 (\d+) 题\s*\n(.*)", part, re.S)
-        if not m_num:
-            continue
-        qid = int(m_num.group(1))
-        body = re.split(r"^## 材料 \d+", m_num.group(2), flags=re.M)[0]
-        m_det = re.search(r"<details><summary>.*?</summary>(.*?)</details>", body, re.S)
-        det = m_det.group(1).strip() if m_det else ""
-        parsed = parse_details_block(det, md_path, paper_id, copied_map)
-        out[qid] = parsed
-    return out
-
-
 def build_xingce_2026_curated() -> tuple[dict, dict]:
-    """构建精校版 2026 福建行测真题（保留争议题与原高清图，并从 2026 MD 富化解析/考点/subType/materialId）。"""
-    raw = extract_js_json(XINGCE_2026_HTML, "EXAM_DATA")
-    default_answers = raw.get("defaultAnswers", "")
-    paper_id = "fj-2026-xingce"
-    md_enrich = parse_xingce_md_questions_only(XINGCE_2026_MD, paper_id) if XINGCE_2026_MD.exists() else {}
+    """以 2026/行测-统考.md 作为唯一权威同源构建 fj-2026-xingce，杜绝异源拼接冲突。"""
+    paper, meta = parse_xingce_markdown(XINGCE_2026_MD)
+    paper["id"] = "fj-2026-xingce"
+    paper["title"] = "2026年福建省公务员录用考试《行政职业能力测验》真题"
+    paper["shortTitle"] = "2026 福建行测"
+    paper["examType"] = "通用卷"
 
-    sections = []
-    for sec in raw["sections"]:
-        sid = sec["id"]
-        sections.append(
-            {
-                "id": sid,
-                "name": sec["name"],
-                "title": sec["title"],
-                "start": int(sec["start"]),
-                "end": int(sec["end"]),
-                "weight": round(float(sec["weight"]), 6),
-                "recommendedMinutes": RECOMMENDED_MINUTES_6MOD[sid],
-            }
-        )
+    # 确保标准六模块实战推荐用时严格采用 RECOMMENDED_MINUTES_6MOD
+    for sec in paper["sections"]:
+        if sec["id"] in RECOMMENDED_MINUTES_6MOD:
+            sec["recommendedMinutes"] = RECOMMENDED_MINUTES_6MOD[sec["id"]]
 
-    materials = []
-    for idx, mat in enumerate(raw.get("daMaterials", []), start=1):
-        materials.append(
-            {
-                "id": f"mat{idx}",
-                "start": int(mat["start"]),
-                "end": int(mat["end"]),
-                "title": mat["title"].strip(),
-                "html": mat["html"],
-            }
-        )
-
-    def find_mat_id(qid: int) -> str | None:
-        for m in materials:
-            if m["start"] <= qid <= m["end"]:
-                return m["id"]
-        return None
-
-    questions = []
-    for q in raw["questions"]:
-        qid = int(q["id"])
-        sec_id = find_section_id(qid, sections)
-        ans = (q.get("answer") or "").strip().upper()
-        if not ans and qid <= len(default_answers):
-            ans = default_answers[qid - 1].upper()
-
-        dispute_meta = DISPUTED_QUESTIONS_2026.get(qid)
-        options = {k: str(q["options"][k]) for k in ("A", "B", "C", "D")}
-        img = q.get("img") or ""
-        imgs = [img] if img else []
-
-        enr = md_enrich.get(qid, {})
-        kp = enr.get("knowledgePoint", "")
-        md_ana = enr.get("analysis", "")
-        ana_imgs = enr.get("analysisImgs", [])
-
-        if dispute_meta:
-            analysis = dispute_meta["analysis"]
-            if md_ana:
-                analysis = f"{analysis}\n\n【参考解析】\n{md_ana}"
-        else:
-            analysis = md_ana
-
-        sub_type = classify_subtype(sec_id, kp, q["stem"], options, bool(img))
-        mat_id = find_mat_id(qid) if sec_id == "sec6" else None
-
-        questions.append(
-            {
-                "id": qid,
-                "sectionId": sec_id,
-                "subType": sub_type,
-                "knowledgePoint": kp,
-                "materialId": mat_id,
-                "stem": q["stem"],
-                "options": options,
-                "isHtmlOpts": bool(q.get("is_html_opts", False)),
-                "img": img,
-                "imgs": imgs,
-                "answer": ans,
-                "disputed": dispute_meta is not None,
-                "altAnswers": list(dispute_meta["altAnswers"]) if dispute_meta else [],
-                "analysis": analysis,
-                "analysisImgs": ana_imgs,
-            }
-        )
-
-    paper = {
-        "id": paper_id,
-        "title": "2026年福建省公务员录用考试《行政职业能力测验》真题（回忆版）",
-        "shortTitle": "2026 福建行测",
-        "subject": "xingce",
-        "province": "福建",
-        "year": 2026,
-        "examType": "通用卷",
-        "durationMinutes": 120,
-        "totalScore": 100,
-        "sections": sections,
-        "materials": materials,
-        "questions": questions,
-    }
-
-    img_cnt = sum(1 for q in questions if q["img"])
-    disputed_cnt = sum(1 for q in questions if q["disputed"])
-    meta = {
-        "id": paper["id"],
-        "title": paper["title"],
-        "shortTitle": paper["shortTitle"],
-        "subject": "xingce",
-        "province": "福建",
-        "year": 2026,
-        "examType": "通用卷",
-        "questionCount": len(questions),
-        "durationMinutes": 120,
-        "totalScore": 100,
-        "file": f"data/papers/{paper_id}.json",
-        "tags": [
-            "2026联考",
-            "通用卷",
-            f"{len(questions)}题",
-            f"含{img_cnt}图",
-            f"标注{disputed_cnt}争议题",
-        ],
-        "sourceNote": "无损抽离自本地已校对2026福建省考行测回忆版真题（含3篇资料分析材料、9张高清配图、120题参考答案解析及争议题区间估分标注）",
-    }
+    img_q_cnt = sum(
+        1
+        for q in paper["questions"]
+        if q.get("img")
+        or q.get("imgs")
+        or any("<img" in v for v in q["options"].values())
+    )
+    meta.update(
+        {
+            "id": paper["id"],
+            "title": paper["title"],
+            "shortTitle": paper["shortTitle"],
+            "examType": paper["examType"],
+            "file": f"data/papers/{paper['id']}.json",
+            "tags": [
+                "2026联考",
+                "通用卷",
+                f"{len(paper['questions'])}题",
+                f"含{img_q_cnt}带图题",
+                "粉笔精校完整版",
+            ],
+            "sourceNote": "2026 福建统考粉笔精校完整版，120 题全量配图与逐项解析（唯一权威同源，0 异源拼接冲突）",
+        }
+    )
     return paper, meta
 
 
@@ -1603,6 +1477,290 @@ def build_question_banks(xingce_papers: list[dict]) -> dict:
     return bank_index
 
 
+def _extract_atomic_kps(sec_id: str, raw_kp: str) -> list[str]:
+    """将行测考点按顿号拆分为同题去重原子标签，并按模块执行去噪规则。"""
+    if not raw_kp or not raw_kp.strip():
+        return []
+    seen: set[str] = set()
+    tags: list[str] = []
+    for part in raw_kp.split("、"):
+        tag = part.strip()
+        if tag and tag not in seen:
+            seen.add(tag)
+            tags.append(tag)
+    if sec_id == "sec6":
+        filtered = [t for t in tags if t not in SEC6_MATERIAL_TAGS]
+        if filtered:
+            return filtered
+    elif sec_id == "sec3" and len(tags) > 1:
+        filtered = [t for t in tags if t not in SEC3_SHELL_TAGS]
+        if filtered:
+            return filtered
+    return tags
+
+
+def _build_trend_entry(
+    name: str,
+    year_counts: dict[int, int],
+    all_years: list[int],
+    denom: int,
+    filter_type: str,
+    parent_sub_type: str | None = None,
+) -> dict:
+    by_year = [{"year": y, "count": int(year_counts.get(y, 0))} for y in all_years]
+    total_count = sum(item["count"] for item in by_year)
+    year_hits = sum(1 for item in by_year if item["count"] > 0)
+    pct = round(total_count / denom * 100, 1) if denom > 0 else 0.0
+    entry = {
+        "name": name,
+        "count": total_count,
+        "pct": pct,
+        "yearHits": year_hits,
+        "totalYears": len(all_years),
+        "byYear": by_year,
+        "filterType": filter_type,
+        "filterValue": name,
+    }
+    if filter_type == "knowledgePoint":
+        entry["parentSubType"] = parent_sub_type or ""
+    return entry
+
+
+def _build_trend_summary(
+    mod_id: str,
+    total_q: int,
+    annotated_q: int,
+    years: list[int],
+    min_year: int,
+    sub_types: list[dict],
+    knowledge_points: list[dict],
+) -> str:
+    """基于窗口真实统计生成一句不超过55字的客观中文摘要。"""
+    if total_q == 0 or not years:
+        return "当前时间窗口暂无收录试题。"
+
+    year_count = len(years)
+    parts = [f"共{total_q}题"]
+    if annotated_q < total_q:
+        parts.append(f"已标注{annotated_q}题")
+    if mod_id == "sec1" and min_year < 2025:
+        parts.append("2025年起独立成模块")
+
+    # 优先以题型分布概括主干特征（申论无 knowledgePoints）
+    if sub_types:
+        top = sub_types[:2]
+        if len(top) == 2:
+            combined_pct = round(top[0]["pct"] + top[1]["pct"], 1)
+            parts.append(f"{top[0]['name']}、{top[1]['name']}合计{combined_pct}%")
+        else:
+            parts.append(f"以{top[0]['name']}为主({top[0]['pct']}%)")
+
+    if mod_id == "sec4":
+        num_entry = next((s for s in sub_types if s["name"] == "数字推理"), None)
+        if num_entry and num_entry["yearHits"] >= 3:
+            parts.append(f"数字推理{num_entry['yearHits']}/{year_count}年出现")
+
+    summary = "，".join(parts) + "。"
+    if len(summary) > 55 and len(sub_types) >= 2:
+        # 精简表述以严格满足 <=55 字
+        t0, t1 = sub_types[0], sub_types[1]
+        combined_pct = round(t0["pct"] + t1["pct"], 1)
+        head = f"共{total_q}题"
+        if annotated_q < total_q:
+            head += f"(标{annotated_q})"
+        tail = ""
+        if mod_id == "sec1" and min_year < 2025:
+            tail = "，2025年起独立成模块"
+        elif mod_id == "sec4":
+            num_entry = next((s for s in sub_types if s["name"] == "数字推理"), None)
+            if num_entry and num_entry["yearHits"] >= 3:
+                tail = f"，数字推理{num_entry['yearHits']}/{year_count}年现"
+        summary = f"{head}，前二({t0['name']}、{t1['name']})占{combined_pct}%{tail}。"
+    if len(summary) > 55 and knowledge_points:
+        kp0 = knowledge_points[0]
+        summary = f"共{total_q}题，{kp0['name']}居首({kp0['count']}题/{kp0['yearHits']}/{year_count}年)。"
+    return summary[:55]
+
+
+def build_exam_trends(xingce_papers: list[dict], shenlun_papers: list[dict]) -> dict:
+    """汇总 2008–2026 福建行测与申论真题，生成命题与考点频次统计数据包。"""
+    OUT_FUJIAN_DIR.mkdir(parents=True, exist_ok=True)
+
+    # 预展平题目与大题，避免重复遍历嵌套结构
+    xc_rows: list[tuple[int, dict]] = []
+    for paper in xingce_papers:
+        yr = int(paper["year"])
+        for q in paper["questions"]:
+            xc_rows.append((yr, q))
+
+    sl_rows: list[tuple[int, dict]] = []
+    for paper in shenlun_papers:
+        yr = int(paper["year"])
+        for t in paper["tasks"]:
+            sl_rows.append((yr, t))
+
+    xc_annotated_total = sum(
+        1 for _, q in xc_rows if _extract_atomic_kps(q["sectionId"], q.get("knowledgePoint", ""))
+    )
+    sl_annotated_total = sum(1 for _, t in sl_rows if (t.get("subType") or "").strip())
+
+    all_paper_years = [int(p["year"]) for p in xingce_papers] + [int(p["year"]) for p in shenlun_papers]
+    year_range = [min(all_paper_years), max(all_paper_years)] if all_paper_years else [2008, 2026]
+
+    ranges_meta = {
+        key: {"label": label, "minYear": min_y, "maxYear": max_y}
+        for key, label, min_y, max_y in TREND_RANGES
+    }
+
+    modules_out: list[dict] = []
+
+    # 行测六大模块（固定顺序 sec1..sec6）
+    for i in range(1, 7):
+        sec_id = f"sec{i}"
+        sec_name = CANONICAL_SECTIONS[sec_id]["name"]
+        mod_rows = [(yr, q) for yr, q in xc_rows if q["sectionId"] == sec_id]
+        by_range: dict[str, dict] = {}
+
+        for rkey, _rlabel, min_y, max_y in TREND_RANGES:
+            win_rows = [(yr, q) for yr, q in mod_rows if min_y <= yr <= max_y]
+            years = sorted({yr for yr, _ in win_rows})
+            total_q = len(win_rows)
+
+            st_year_counts: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+            kp_year_counts: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+            kp_parent_counts: dict[str, Counter] = defaultdict(Counter)
+            st_annotated = 0
+            kp_annotated = 0
+
+            for yr, q in win_rows:
+                st = (q.get("subType") or "").strip()
+                if st:
+                    st_annotated += 1
+                    st_year_counts[st][yr] += 1
+                tags = _extract_atomic_kps(sec_id, q.get("knowledgePoint", ""))
+                if tags:
+                    kp_annotated += 1
+                    for tag in tags:
+                        kp_year_counts[tag][yr] += 1
+                        if st:
+                            kp_parent_counts[tag][st] += 1
+
+            sub_types = [
+                _build_trend_entry(name, ymap, years, st_annotated, "subType")
+                for name, ymap in st_year_counts.items()
+            ]
+            sub_types.sort(key=lambda item: (-item["count"], -item["yearHits"], item["name"]))
+
+            knowledge_points = [
+                _build_trend_entry(
+                    name,
+                    ymap,
+                    years,
+                    kp_annotated,
+                    "knowledgePoint",
+                    parent_sub_type=(
+                        kp_parent_counts[name].most_common(1)[0][0]
+                        if kp_parent_counts[name]
+                        else ""
+                    ),
+                )
+                for name, ymap in kp_year_counts.items()
+            ]
+            knowledge_points.sort(key=lambda item: (-item["count"], -item["yearHits"], item["name"]))
+
+            summary = _build_trend_summary(
+                sec_id, total_q, kp_annotated, years, min_y, sub_types, knowledge_points
+            )
+
+            by_range[rkey] = {
+                "totalQuestions": total_q,
+                "annotatedQuestions": kp_annotated,
+                "years": years,
+                "yearCount": len(years),
+                "summary": summary,
+                "subTypes": sub_types,
+                "knowledgePoints": knowledge_points,
+            }
+
+        modules_out.append(
+            {
+                "id": sec_id,
+                "name": sec_name,
+                "subject": "xingce",
+                "byRange": by_range,
+            }
+        )
+
+    # 申论模块（仅统计 subTypes，knowledgePoints 恒为空数组）
+    sl_by_range: dict[str, dict] = {}
+    for rkey, _rlabel, min_y, max_y in TREND_RANGES:
+        win_rows = [(yr, t) for yr, t in sl_rows if min_y <= yr <= max_y]
+        years = sorted({yr for yr, _ in win_rows})
+        total_t = len(win_rows)
+        st_year_counts: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+        sl_annotated = 0
+
+        for yr, t in win_rows:
+            st = (t.get("subType") or "").strip()
+            if st:
+                sl_annotated += 1
+                st_year_counts[st][yr] += 1
+
+        sub_types = [
+            _build_trend_entry(name, ymap, years, sl_annotated, "subType")
+            for name, ymap in st_year_counts.items()
+        ]
+        sub_types.sort(key=lambda item: (-item["count"], -item["yearHits"], item["name"]))
+
+        summary = _build_trend_summary("shenlun", total_t, sl_annotated, years, min_y, sub_types, [])
+
+        sl_by_range[rkey] = {
+            "totalQuestions": total_t,
+            "annotatedQuestions": sl_annotated,
+            "years": years,
+            "yearCount": len(years),
+            "summary": summary,
+            "subTypes": sub_types,
+            "knowledgePoints": [],
+        }
+
+    modules_out.append(
+        {
+            "id": "shenlun",
+            "name": "申论",
+            "subject": "shenlun",
+            "byRange": sl_by_range,
+        }
+    )
+
+    payload = {
+        "version": "1.0",
+        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "meta": {
+            "xingcePaperCount": len(xingce_papers),
+            "shenlunPaperCount": len(shenlun_papers),
+            "xingceQuestionCount": len(xc_rows),
+            "xingceAnnotatedCount": xc_annotated_total,
+            "shenlunTaskCount": len(sl_rows),
+            "shenlunAnnotatedCount": sl_annotated_total,
+            "yearRange": year_range,
+            "honestyNote": (
+                f"基于已收录{len(xingce_papers)}套行测({len(xc_rows)}题)与{len(shenlun_papers)}套申论({len(sl_rows)}大题)真题统计；"
+                "多考点题按原子考点分别计次，占比分母为当前窗口已标注题量，仅作客观考频参考。"
+            ),
+        },
+        "ranges": ranges_meta,
+        "modules": modules_out,
+    }
+
+    out_path = OUT_FUJIAN_DIR / "exam_trends.json"
+    out_path.write_text(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
+        encoding="utf-8",
+    )
+    return payload
+
+
 def main() -> None:
     OUT_PAPERS_DIR.mkdir(parents=True, exist_ok=True)
     # 清理旧生成的试卷与资源（确保无陈旧残留）
@@ -1615,14 +1773,16 @@ def main() -> None:
     papers_by_id: dict[str, dict] = {}
     metas: list[dict] = []
     xingce_papers: list[dict] = []
+    shenlun_papers: list[dict] = []
 
-    # 1) 2026 精校版（HTML 为主 + MD 富化解析/考点/参考答案）
+    # 1) 2026 行测（唯一权威同源 MD）与 2026 申论（精校 HTML + MD 富化）
     xc26, xc26_meta = build_xingce_2026_curated()
     sl26, sl26_meta = build_shenlun_2026_curated()
     for paper, meta in ((xc26, xc26_meta), (sl26, sl26_meta)):
         papers_by_id[paper["id"]] = paper
         metas.append(meta)
     xingce_papers.append(xc26)
+    shenlun_papers.append(sl26)
 
     # 2) 2008–2025 全部 48 套历年真题 Markdown
     md_files = sorted(
@@ -1636,6 +1796,7 @@ def main() -> None:
             xingce_papers.append(paper)
         elif "申论" in md_path.name:
             paper, meta = parse_shenlun_markdown(md_path)
+            shenlun_papers.append(paper)
         else:
             raise ValueError(f"无法识别科目的文件: {md_path}")
 
@@ -1679,6 +1840,10 @@ def main() -> None:
     # 5) 构建跨年份六大模块行测专项题库
     bank_index = build_question_banks(xingce_papers)
 
+    # 6) 构建福建命题与考点频次统计数据
+    trends_payload = build_exam_trends(xingce_papers, shenlun_papers)
+    trends_size_kb = (OUT_FUJIAN_DIR / "exam_trends.json").stat().st_size / 1024
+
     xc_cnt = sum(1 for m in metas if m["subject"] == "xingce")
     sl_cnt = sum(1 for m in metas if m["subject"] == "shenlun")
     asset_files = list(OUT_ASSETS_DIR.rglob("*"))
@@ -1686,7 +1851,8 @@ def main() -> None:
     print(
         f"[build_papers] OK: {len(metas)} papers (xingce={xc_cnt}, shenlun={sl_cnt}), "
         f"bank_total={bank_index['totalQuestions']}q across 6 modules, "
-        f"copied_assets={asset_img_cnt} files"
+        f"copied_assets={asset_img_cnt} files, "
+        f"exam_trends={len(trends_payload['modules'])} modules ({trends_size_kb:.1f}KB)"
     )
 
 

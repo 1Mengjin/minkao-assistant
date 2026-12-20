@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { analyzeFujianPositioning } from '../core/analytics.js';
 import { CityScoreRangeChart } from '../components/Charts.jsx';
+import { ExamTrendsPanel } from '../components/ExamTrendsPanel.jsx';
 import {
   EmptyState,
   ErrorState,
@@ -24,7 +25,15 @@ export function KaoqingView({
   latestShenlunScore,
   scoreOverride,
   defaultCity = '全部',
+  examTrendsData,
+  examTrendsLoading,
+  examTrendsError,
+  onRetryExamTrends,
+  onStartTopicPractice,
+  startingTopic = false,
+  onGoShenlunPractice,
 }) {
+  const [subTab, setSubTab] = useState('positions'); // 'positions' | 'trends'
   const [scale, setScale] = useState('200'); // '200' | '100'
   const [xingceInput, setXingceInput] = useState(() =>
     typeof scoreOverride?.xingceScore === 'number'
@@ -157,49 +166,64 @@ export function KaoqingView({
     setVisibleLimit(24);
   };
 
-  if (loading) {
-    return (
-      <div className="stack-lg">
-        <div className="page-header" style={{ marginBottom: 0 }}>
-          <div>
-            <h1 className="page-title">福建考情与真实选岗</h1>
-            <p className="page-subtitle">正在载入福建各地市进面分区间与职位数据…</p>
-          </div>
-        </div>
-        <SkeletonList count={4} />
-      </div>
-    );
-  }
-
-  if (error || !kaoqingData || !result) {
-    return (
-      <ErrorState
-        title="福建考情数据包加载失败"
-        description={error || '未能读取 data/fujian/kaoqing.json'}
-        onRetry={onRetry}
-      />
-    );
-  }
-
-  const displayScore = scale === '100' ? result.score.score100 : result.score.score200;
-  const passLine200 = kaoqingData.scoreRule?.passLine200 || 105;
-  const isPassLine = result.score.score200 >= passLine200;
-  const shownPositions = result.positions.slice(0, visibleLimit);
+  const displayScore = result ? (scale === '100' ? result.score.score100 : result.score.score200) : 0;
+  const passLine200 = kaoqingData?.scoreRule?.passLine200 || 105;
+  const isPassLine = result ? result.score.score200 >= passLine200 : false;
+  const shownPositions = result ? result.positions.slice(0, visibleLimit) : [];
 
   return (
     <div className="stack-lg">
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <div>
-          <h1 className="page-title">福建考情与真实选岗</h1>
-          <p className="page-subtitle">
-            用你的笔试成绩直觉对照全省 11 考区进面线，选中目标岗位一键换算「还差几道行测题」
-          </p>
+      <div className="stack-sm">
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <div>
+            <h1 className="page-title">福建考情与真实选岗</h1>
+            <p className="page-subtitle">
+              {subTab === 'trends'
+                ? '基于福建省考历年真题标注统计，直击高频考点并一键发起乱序专项冲刺'
+                : '用你的笔试成绩直觉对照全省 11 考区进面线，选中目标岗位一键换算「还差几道行测题」'}
+            </p>
+          </div>
+          {subTab === 'positions' && kaoqingData && result && (
+            <span className="badge badge-neutral tabular">
+              收录 {kaoqingData.meta?.includedPositions || result.totalEvaluatedPositions} 岗 · 官方实测{' '}
+              {kaoqingData.meta?.officialScoredCount || 0} 岗
+            </span>
+          )}
         </div>
-        <span className="badge badge-neutral tabular">
-          收录 {kaoqingData.meta?.includedPositions || result.totalEvaluatedPositions} 岗 · 官方实测{' '}
-          {kaoqingData.meta?.officialScoredCount || 0} 岗
-        </span>
+
+        <div className="kaoqing-subtab-row">
+          <SegmentedTabs
+            ariaLabel="切换福建考情视图"
+            value={subTab}
+            onChange={setSubTab}
+            options={[
+              { value: 'positions', label: '岗位与进面线' },
+              { value: 'trends', label: '命题与考频' },
+            ]}
+          />
+        </div>
       </div>
+
+      {subTab === 'trends' ? (
+        <ExamTrendsPanel
+          data={examTrendsData}
+          loading={examTrendsLoading}
+          error={examTrendsError}
+          onRetry={onRetryExamTrends}
+          onStartTopicPractice={onStartTopicPractice}
+          startingTopic={startingTopic}
+          onGoShenlunPractice={onGoShenlunPractice}
+        />
+      ) : loading ? (
+        <SkeletonList count={4} />
+      ) : error || !kaoqingData || !result ? (
+        <ErrorState
+          title="福建考情数据包加载失败"
+          description={error || '未能读取 data/fujian/kaoqing.json'}
+          onRetry={onRetry}
+        />
+      ) : (
+        <>
 
       {/* 1. 顶部「我的成绩定位条」 */}
       <section
@@ -673,6 +697,8 @@ export function KaoqingView({
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

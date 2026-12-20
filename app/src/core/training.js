@@ -155,10 +155,45 @@ function matchesSubType(q, subType) {
 }
 
 /**
+ * 判断题目是否精确匹配指定原子考点标签（按 '、' 拆分去空格后集合匹配）
+ * @param {object} q
+ * @param {string | string[]} [knowledgePoint]
+ * @returns {boolean}
+ */
+export function matchesKnowledgePoint(q, knowledgePoint) {
+  if (!knowledgePoint || knowledgePoint === 'all') return true;
+
+  const extractTags = () => {
+    const raw = typeof q?.knowledgePoint === 'string' ? q.knowledgePoint : '';
+    return new Set(
+      raw
+        .split('、')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+  };
+
+  if (Array.isArray(knowledgePoint)) {
+    const valid = knowledgePoint
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((item) => item && item !== 'all');
+    if (valid.length === 0) return true;
+    const tags = extractTags();
+    return valid.some((target) => tags.has(target));
+  }
+
+  if (typeof knowledgePoint !== 'string') return true;
+  const target = knowledgePoint.trim();
+  if (!target || target === 'all') return true;
+  return extractTags().has(target);
+}
+
+/**
  * 筛选题库题目并统计可用题量、未做题数与材料组数（供 UI 实时预览）
  * @param {object} bankData
  * @param {{
  *   subType?: string | string[],
+ *   knowledgePoint?: string | string[],
  *   yearRange?: 'all' | '3y' | '5y' | '10y' | number | string | { min?: number, max?: number },
  *   excludeUids?: string[] | Set<string>,
  *   attemptedUids?: string[] | Set<string>,
@@ -172,6 +207,7 @@ export function filterBankQuestions(bankData, options = {}) {
   const { min: minYear, max: maxYear } = resolveYearBounds(options.yearRange, availableYears);
   const excludeSet = toUidSet(options.excludeUids);
   const attemptedSet = toUidSet(options.attemptedUids);
+  const knowledgePoint = options.knowledgePoint ?? 'all';
 
   const questions = [];
   const materialIds = new Set();
@@ -182,6 +218,7 @@ export function filterBankQuestions(bankData, options = {}) {
     if (!q || typeof q !== 'object') continue;
 
     if (!matchesSubType(q, options.subType)) continue;
+    if (!matchesKnowledgePoint(q, knowledgePoint)) continue;
 
     const qYear = Number(q.year);
     if (minYear !== null && (!Number.isFinite(qYear) || qYear < minYear)) continue;
@@ -382,6 +419,7 @@ function generateTopicPaperId(sectionId, order, rng) {
  *   sectionId?: string,
  *   sectionName?: string,
  *   subType?: string | string[],
+ *   knowledgePoint?: string | string[],
  *   yearRange?: 'all' | '3y' | '5y' | '10y' | number | string | { min?: number, max?: number },
  *   count?: number | 'all',
  *   order?: 'shuffle' | 'sequential' | 'newest',
@@ -397,6 +435,7 @@ function generateTopicPaperId(sectionId, order, rng) {
 export function buildTopicPracticePaper(bankData, options = {}) {
   const {
     subType = 'all',
+    knowledgePoint = 'all',
     yearRange = 'all',
     count = 20,
     order = 'shuffle',
@@ -411,6 +450,7 @@ export function buildTopicPracticePaper(bankData, options = {}) {
 
   const { questions: matched, materialsMap } = filterBankQuestions(bankData, {
     subType,
+    knowledgePoint,
     yearRange,
     excludeUids,
     attemptedUids,
@@ -531,14 +571,23 @@ export function buildTopicPracticePaper(bankData, options = {}) {
   const durationMinutes = Math.max(3, Math.round(finalQuestions.length * pace));
   const weight = defaultSec?.weight ?? Number((100 / finalQuestions.length).toFixed(3));
 
+  const kpText = Array.isArray(knowledgePoint)
+    ? knowledgePoint
+        .map((s) => (typeof s === 'string' ? s.trim() : ''))
+        .filter((s) => s && s !== 'all')
+        .join('/')
+    : typeof knowledgePoint === 'string' && knowledgePoint.trim() && knowledgePoint.trim() !== 'all'
+      ? knowledgePoint.trim()
+      : '';
   const subTypeText = Array.isArray(subType)
     ? subType.filter((s) => s && s !== 'all').join('/')
     : subType && subType !== 'all'
       ? String(subType)
       : '';
+  const focusText = kpText || subTypeText;
   const orderLabel = ORDER_LABELS[validOrder] || '专项训练';
-  const defaultTitle = `${sectionName}${subTypeText ? `·${subTypeText}` : ''} · ${orderLabel}（${finalQuestions.length}题）`;
-  const shortTitle = `${subTypeText || sectionName}·${validOrder === 'shuffle' ? '乱序' : '专项'}`;
+  const defaultTitle = `${sectionName}${focusText ? `·${focusText}` : ''} · ${orderLabel}（${finalQuestions.length}题）`;
+  const shortTitle = `${focusText || sectionName}·${validOrder === 'shuffle' ? '乱序' : '专项'}`;
 
   return {
     id: options.id || generateTopicPaperId(sectionId, validOrder, rng),
@@ -553,6 +602,7 @@ export function buildTopicPracticePaper(bankData, options = {}) {
       sectionId,
       sectionName,
       subType,
+      knowledgePoint,
       yearRange,
       requestedCount: count,
       actualCount: finalQuestions.length,

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   shuffleArray,
   resolveYearBounds,
+  matchesKnowledgePoint,
   filterBankQuestions,
   buildTopicPracticePaper,
 } from '../src/core/training.js';
@@ -341,6 +342,253 @@ test('buildTopicPracticePaper 资料分析(sec6) 必须按材料整组打乱并�
   assert.equal(pArr.questions.length, 10);
   assert.equal(pArr.materials.length, 2);
   assert.ok(pArr.materials.every((m) => m.html && m.html.includes('统计表')));
+});
+
+test('matchesKnowledgePoint 支持单标签、顿号多标签精确原子匹配与数组匹配，防止子串误匹配', () => {
+  const qSinglePlane = { knowledgePoint: '几何公式类-平面图形' };
+  const qSingleSolid = { knowledgePoint: '几何公式类-立体图形' };
+  const qMulti = { knowledgePoint: ' 几何公式类-平面图形 、 排列组合 、 ' };
+  const qEmpty = { knowledgePoint: '' };
+
+  // 空值 / all / 仅含 all 或空字符串的数组均放行
+  assert.equal(matchesKnowledgePoint(qSinglePlane, undefined), true);
+  assert.equal(matchesKnowledgePoint(qSinglePlane, ''), true);
+  assert.equal(matchesKnowledgePoint(qSinglePlane, 'all'), true);
+  assert.equal(matchesKnowledgePoint(qEmpty, 'all'), true);
+  assert.equal(matchesKnowledgePoint(qEmpty, []), true);
+  assert.equal(matchesKnowledgePoint(qEmpty, ['all', '', '   ']), true);
+
+  // 单标签精确匹配与防止子串误匹配
+  assert.equal(matchesKnowledgePoint(qSinglePlane, '几何公式类-平面图形'), true);
+  assert.equal(matchesKnowledgePoint(qSinglePlane, ' 几何公式类-平面图形 '), true);
+  assert.equal(matchesKnowledgePoint(qSingleSolid, '几何公式类-平面图形'), false);
+  assert.equal(matchesKnowledgePoint(qSinglePlane, '几何公式类-立体图形'), false);
+  assert.equal(matchesKnowledgePoint(qSinglePlane, '几何公式类'), false);
+  assert.equal(matchesKnowledgePoint(qSinglePlane, '平面图形'), false);
+  assert.equal(matchesKnowledgePoint(qEmpty, '几何公式类-平面图形'), false);
+
+  // 顿号分隔多标签原子拆分匹配
+  assert.equal(matchesKnowledgePoint(qMulti, '几何公式类-平面图形'), true);
+  assert.equal(matchesKnowledgePoint(qMulti, '排列组合'), true);
+  assert.equal(matchesKnowledgePoint(qMulti, '几何公式类-立体图形'), false);
+  assert.equal(matchesKnowledgePoint(qMulti, '排列'), false);
+
+  // 字符串含顿号不拆分为 OR，仅精确匹配单个原子标签
+  assert.equal(matchesKnowledgePoint(qMulti, '几何公式类-平面图形、排列组合'), false);
+
+  // 数组多考点匹配（过滤 all 与空项，命中任一原子标签即可）
+  assert.equal(matchesKnowledgePoint(qMulti, ['all', '', '工程问题', '排列组合']), true);
+  assert.equal(matchesKnowledgePoint(qSinglePlane, ['几何公式类-立体图形', '几何公式类-平面图形']), true);
+  assert.equal(matchesKnowledgePoint(qSingleSolid, ['几何公式类-平面图形', '排列组合']), false);
+  assert.equal(matchesKnowledgePoint(qEmpty, ['几何公式类-平面图形']), false);
+});
+
+test('filterBankQuestions 与 buildTopicPracticePaper 支持 knowledgePoint + yearRange 组合筛选、标题与无匹配返回 null', () => {
+  const bank = {
+    version: '1.0',
+    id: 'sec4',
+    name: '数量关系',
+    totalQuestions: 5,
+    yearRange: [2021, 2026],
+    years: [2021, 2023, 2024, 2025, 2026],
+    subTypes: [{ name: '数学运算', count: 5 }],
+    materials: {},
+    questions: [
+      {
+        uid: 'fj-2021__q1',
+        sourcePaperId: 'fj-2021-xingce',
+        sourcePaperTitle: '2021年福建省考行测真题',
+        sourceShortTitle: '2021 福建行测',
+        year: 2021,
+        examType: '通用卷',
+        sourceQid: 1,
+        sectionId: 'sec4',
+        sectionName: '数量关系',
+        subType: '数学运算',
+        knowledgePoint: '几何公式类-平面图形',
+        stem: '2021平面几何',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'A',
+        analysis: '解析1',
+        materialId: null,
+      },
+      {
+        uid: 'fj-2023__q2',
+        sourcePaperId: 'fj-2023-xingce',
+        sourcePaperTitle: '2023年福建省考行测真题',
+        sourceShortTitle: '2023 福建行测',
+        year: 2023,
+        examType: '通用卷',
+        sourceQid: 2,
+        sectionId: 'sec4',
+        sectionName: '数量关系',
+        subType: '数学运算',
+        knowledgePoint: '几何公式类-平面图形、概率问题',
+        stem: '2023平面几何+概率',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'B',
+        analysis: '解析2',
+        materialId: null,
+      },
+      {
+        uid: 'fj-2024__q3',
+        sourcePaperId: 'fj-2024-xingce',
+        sourcePaperTitle: '2024年福建省考行测真题',
+        sourceShortTitle: '2024 福建行测',
+        year: 2024,
+        examType: '通用卷',
+        sourceQid: 3,
+        sectionId: 'sec4',
+        sectionName: '数量关系',
+        subType: '数学运算',
+        knowledgePoint: '几何公式类-立体图形',
+        stem: '2024立体几何',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'C',
+        analysis: '解析3',
+        materialId: null,
+      },
+      {
+        uid: 'fj-2025__q4',
+        sourcePaperId: 'fj-2025-xingce',
+        sourcePaperTitle: '2025年福建省考行测真题',
+        sourceShortTitle: '2025 福建行测',
+        year: 2025,
+        examType: '通用卷',
+        sourceQid: 4,
+        sectionId: 'sec4',
+        sectionName: '数量关系',
+        subType: '数学运算',
+        knowledgePoint: '工程问题、几何公式类-平面图形',
+        stem: '2025工程+平面几何',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'D',
+        analysis: '解析4',
+        materialId: null,
+      },
+      {
+        uid: 'fj-2026__q5',
+        sourcePaperId: 'fj-2026-xingce',
+        sourcePaperTitle: '2026年福建省考行测真题',
+        sourceShortTitle: '2026 福建行测',
+        year: 2026,
+        examType: '通用卷',
+        sourceQid: 5,
+        sectionId: 'sec4',
+        sectionName: '数量关系',
+        subType: '数学运算',
+        knowledgePoint: '排列组合',
+        stem: '2026排列组合',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        answer: 'A',
+        analysis: '解析5',
+        materialId: null,
+      },
+    ],
+  };
+
+  // 单考点 + 近5年（2022..2026）：排除 2021 平面与 2024 立体，保留 2023 与 2025
+  const preview = filterBankQuestions(bank, {
+    knowledgePoint: '几何公式类-平面图形',
+    yearRange: '5y',
+  });
+  assert.equal(preview.matchedCount, 2);
+  assert.deepEqual(preview.questions.map((q) => q.uid).sort(), ['fj-2023__q2', 'fj-2025__q4']);
+
+  const paper = buildTopicPracticePaper(bank, {
+    subType: '数学运算',
+    knowledgePoint: '几何公式类-平面图形',
+    yearRange: '5y',
+    count: 6,
+    order: 'shuffle',
+    rng: makeSeededRng(7),
+  });
+  assert.ok(paper);
+  assert.equal(paper.questions.length, 2);
+  assert.equal(paper.topicConfig.knowledgePoint, '几何公式类-平面图形');
+  assert.equal(paper.title, '数量关系·几何公式类-平面图形 · 乱序随机（2题）');
+  assert.equal(paper.shortTitle, '几何公式类-平面图形·乱序');
+  const vRes = validatePaper(paper);
+  assert.equal(vRes.valid, true, vRes.errors.join('; '));
+
+  // 数组考点 + newest：标题展示多考点拼接，order 为专项
+  const multiPaper = buildTopicPracticePaper(bank, {
+    knowledgePoint: ['几何公式类-立体图形', '排列组合'],
+    yearRange: '3y',
+    order: 'newest',
+  });
+  assert.ok(multiPaper);
+  assert.equal(multiPaper.questions.length, 2);
+  assert.deepEqual(multiPaper.questions.map((q) => q.uid), ['fj-2026__q5', 'fj-2024__q3']);
+  assert.deepEqual(multiPaper.topicConfig.knowledgePoint, ['几何公式类-立体图形', '排列组合']);
+  assert.equal(multiPaper.title, '数量关系·几何公式类-立体图形/排列组合 · 按年份最新（2题）');
+  assert.equal(multiPaper.shortTitle, '几何公式类-立体图形/排列组合·专项');
+
+  // 未传 knowledgePoint 时保持原有标题格式与 topicConfig.knowledgePoint = 'all'
+  const legacyPaper = buildTopicPracticePaper(bank, {
+    subType: '数学运算',
+    order: 'shuffle',
+    rng: makeSeededRng(3),
+  });
+  assert.ok(legacyPaper);
+  assert.equal(legacyPaper.topicConfig.knowledgePoint, 'all');
+  assert.equal(legacyPaper.title, '数量关系·数学运算 · 乱序随机（5题）');
+  assert.equal(legacyPaper.shortTitle, '数学运算·乱序');
+
+  // 无匹配题目时返回 null
+  assert.equal(
+    buildTopicPracticePaper(bank, { knowledgePoint: '不存在的考点' }),
+    null
+  );
+  assert.equal(
+    buildTopicPracticePaper(bank, { knowledgePoint: '几何公式类-立体图形', yearRange: { min: 2025, max: 2026 } }),
+    null
+  );
+});
+
+test('buildTopicPracticePaper 资料分析(sec6) 按 knowledgePoint 筛选时正确绑定所属 materials', () => {
+  const sec6Bank = makeSec6MaterialBank();
+  // 给 2024 材料中第 106、108 题标为多标签含“基期量计算”，其余保持“增长率计算”；给 2026 材料第 107 题标为“比重差”
+  for (const q of sec6Bank.questions) {
+    if (q.year === 2024 && (q.sourceQid === 106 || q.sourceQid === 108)) {
+      q.knowledgePoint = '增长率计算、基期量计算';
+    } else if (q.year === 2026 && q.sourceQid === 107) {
+      q.knowledgePoint = '基期量计算、比重差';
+    }
+  }
+
+  const kpPaper = buildTopicPracticePaper(sec6Bank, {
+    knowledgePoint: '基期量计算',
+    order: 'newest',
+    count: 'all',
+  });
+  assert.ok(kpPaper);
+  assert.equal(kpPaper.questions.length, 3);
+  assert.equal(kpPaper.materials.length, 2);
+  assert.equal(kpPaper.topicConfig.knowledgePoint, '基期量计算');
+  assert.equal(kpPaper.topicConfig.materialGroupCount, 2);
+  assert.equal(kpPaper.title, '资料分析·基期量计算 · 按年份最新（3题）');
+  assert.equal(kpPaper.shortTitle, '基期量计算·专项');
+
+  // 材料 1 绑定 2026 年题 (id=1)，材料 2 绑定 2024 年 2 题 (id=2..3)
+  assert.equal(kpPaper.materials[0].id, 'fj-2026-xingce__mat1');
+  assert.equal(kpPaper.materials[0].start, 1);
+  assert.equal(kpPaper.materials[0].end, 1);
+  assert.equal(kpPaper.questions[0].materialId, 'fj-2026-xingce__mat1');
+
+  assert.equal(kpPaper.materials[1].id, 'fj-2024-xingce__mat1');
+  assert.equal(kpPaper.materials[1].start, 2);
+  assert.equal(kpPaper.materials[1].end, 3);
+  assert.equal(kpPaper.questions[1].materialId, 'fj-2024-xingce__mat1');
+  assert.equal(kpPaper.questions[2].materialId, 'fj-2024-xingce__mat1');
+  assert.ok(kpPaper.questions[1].sourceQid < kpPaper.questions[2].sourceQid);
+
+  // 确保子串不会误匹配
+  assert.equal(buildTopicPracticePaper(sec6Bank, { knowledgePoint: '基期量' }), null);
+
+  const vRes = validatePaper(kpPaper);
+  assert.equal(vRes.valid, true, vRes.errors.join('; '));
+  assert.equal(vRes.warnings.length, 0, vRes.warnings.join('; '));
 });
 
 test('集成校验：若真实题库 banks/index.json 与 sec1..sec6.json 存在，均可生成合法乱序训练卷', () => {

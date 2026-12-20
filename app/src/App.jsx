@@ -67,6 +67,10 @@ export function App() {
   const [kaoqingLoading, setKaoqingLoading] = useState(false);
   const [kaoqingError, setKaoqingError] = useState('');
 
+  const [examTrendsData, setExamTrendsData] = useState(null);
+  const [examTrendsLoading, setExamTrendsLoading] = useState(false);
+  const [examTrendsError, setExamTrendsError] = useState('');
+
   // 本地持久化状态
   const [customPapers, setCustomPapers] = useState([]);
   const [attempts, setAttempts] = useState([]);
@@ -208,6 +212,22 @@ export function App() {
     }
   }, []);
 
+  // 按需加载福建命题与考频数据（与岗位数据并行、互不阻塞）
+  const loadExamTrends = useCallback(async () => {
+    setExamTrendsLoading(true);
+    setExamTrendsError('');
+    try {
+      const res = await fetch('./data/fujian/exam_trends.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      setExamTrendsData(json);
+    } catch (err) {
+      setExamTrendsError(`无法读取福建命题考频数据（${err.message}）`);
+    } finally {
+      setExamTrendsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     refreshLocalState();
     loadPaperIndex();
@@ -219,6 +239,12 @@ export function App() {
       loadKaoqing();
     }
   }, [activeTab, kaoqingData, kaoqingLoading, loadKaoqing]);
+
+  useEffect(() => {
+    if (activeTab === 'kaoqing' && !examTrendsData && !examTrendsLoading && !examTrendsError) {
+      loadExamTrends();
+    }
+  }, [activeTab, examTrendsData, examTrendsLoading, examTrendsError, loadExamTrends]);
 
   // 获取完整试卷内容（支持内置 JSON 与自导试卷）
   const resolveFullPaper = useCallback(async (paperMeta) => {
@@ -270,6 +296,7 @@ export function App() {
           sectionId: config.sectionId,
           sectionName: config.sectionName || bankData.name,
           subType: config.subType || 'all',
+          knowledgePoint: config.knowledgePoint || 'all',
           yearRange: config.yearRange || 'all',
           count: Number(config.count) || 20,
           order: config.order || 'shuffle',
@@ -317,6 +344,7 @@ export function App() {
           sectionId: cfg.sectionId,
           sectionName: cfg.sectionName,
           subType: cfg.subType || 'all',
+          knowledgePoint: cfg.knowledgePoint || 'all',
           yearRange: cfg.yearRange || 'all',
           count: cfg.requestedCount || currentPaper.questions?.length || 20,
           order: 'shuffle',
@@ -362,6 +390,7 @@ export function App() {
           sectionId: draft.topicConfig.sectionId,
           sectionName: draft.topicConfig.sectionName,
           subType: draft.topicConfig.subType || 'all',
+          knowledgePoint: draft.topicConfig.knowledgePoint || 'all',
           yearRange: draft.topicConfig.yearRange || 'all',
           count: draft.topicConfig.requestedCount || 20,
           order: draft.topicConfig.order || 'shuffle',
@@ -626,6 +655,13 @@ export function App() {
             latestShenlunScore={latestShenlunScore}
             scoreOverride={kaoqingScoreOverride}
             defaultCity={settings?.ui?.targetCity || '全部'}
+            examTrendsData={examTrendsData}
+            examTrendsLoading={examTrendsLoading}
+            examTrendsError={examTrendsError}
+            onRetryExamTrends={loadExamTrends}
+            onStartTopicPractice={handleStartTopicPractice}
+            startingTopic={startingTopic}
+            onGoShenlunPractice={() => setActiveTab('practice')}
           />
         )}
 

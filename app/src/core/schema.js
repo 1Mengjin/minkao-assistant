@@ -269,6 +269,14 @@ function validateXingcePaper(paper, errors, warnings) {
         }
       }
     }
+    if (!questionHasImg && opts) {
+      for (const optVal of Object.values(opts)) {
+        if (typeof optVal === 'string' && /<img\b/i.test(optVal)) {
+          questionHasImg = true;
+          break;
+        }
+      }
+    }
     if (questionHasImg) {
       withImageCount++;
     }
