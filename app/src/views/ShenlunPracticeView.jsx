@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { exportShenlunMarkdown } from '../core/analytics.js';
 import { gradeShenlunWithAI, validateByokConfig } from '../core/byok.js';
 import {
@@ -259,28 +259,89 @@ export function ShenlunPracticeView({
     return { map, total: Math.round(total * 10) / 10 };
   }, [tasks, rubricChecks, aiGrades, selfScores]);
 
-  // 自动防抖保存草稿
-  useEffect(() => {
-    if (!paper?.id) return undefined;
-    const timer = setTimeout(() => {
+  // 自动防抖保存草稿（dirty 标记 + 退出/切后台/卸载时立即 flush，避免防抖窗口内的最后一次修改丢失）
+  const latestDraftRef = useRef(null);
+  latestDraftRef.current = {
+    shenlunAnswers,
+    rubricChecks,
+    selfScores,
+    aiGrades,
+    highlights,
+    gradingOpen,
+    elapsedSeconds,
+    totalScore: taskScores.total > 0 ? taskScores.total : null,
+  };
+  const draftTimerRef = useRef(null);
+  const draftDirtyRef = useRef(false);
+  const draftKeyRef = useRef(null);
+
+  const flushPendingDraft = () => {
+    if (!paper?.id || !draftDirtyRef.current) return Promise.resolve();
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+    draftDirtyRef.current = false;
+    const latest = latestDraftRef.current;
+    return Promise.resolve(
       onSaveDraft({
         id: attemptId,
         paperId: paper.id,
         paperTitle: paper.title,
         subject: 'shenlun',
-        status: gradingOpen ? 'submitted' : 'draft',
+        status: latest.gradingOpen ? 'submitted' : 'draft',
         startedAt,
-        elapsedSeconds,
-        shenlunAnswers,
-        rubricChecks,
-        selfScores,
-        aiGrades,
-        highlights,
-        totalScore: taskScores.total > 0 ? taskScores.total : null,
-      });
+        elapsedSeconds: latest.elapsedSeconds,
+        shenlunAnswers: latest.shenlunAnswers,
+        rubricChecks: latest.rubricChecks,
+        selfScores: latest.selfScores,
+        aiGrades: latest.aiGrades,
+        highlights: latest.highlights,
+        totalScore: latest.totalScore,
+      })
+    ).catch(() => undefined);
+  };
+  const flushPendingDraftRef = useRef(flushPendingDraft);
+  flushPendingDraftRef.current = flushPendingDraft;
+
+  useEffect(() => {
+    if (!paper?.id) return undefined;
+    const key = JSON.stringify([shenlunAnswers, rubricChecks, selfScores, aiGrades, highlights, gradingOpen]);
+    if (draftKeyRef.current === null) {
+      draftKeyRef.current = key; // 首次挂载不产生空草稿
+    } else if (draftKeyRef.current !== key) {
+      draftKeyRef.current = key;
+      draftDirtyRef.current = true;
+    }
+    if (!draftDirtyRef.current) return undefined;
+    const timer = setTimeout(() => {
+      if (draftTimerRef.current === timer) draftTimerRef.current = null;
+      flushPendingDraftRef.current();
     }, 1200);
-    return () => clearTimeout(timer);
-  }, [shenlunAnswers, rubricChecks, selfScores, aiGrades, highlights, gradingOpen, attemptId, paper?.id, paper?.title, startedAt, taskScores.total]);
+    draftTimerRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (draftTimerRef.current === timer) draftTimerRef.current = null;
+    };
+  }, [shenlunAnswers, rubricChecks, selfScores, aiGrades, highlights, gradingOpen, paper?.id]);
+
+  useEffect(() => {
+    const onHide = () => {
+      flushPendingDraftRef.current();
+    };
+    const onVisibility = () => {
+      if (document.hidden) onHide();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onHide);
+    window.addEventListener('beforeunload', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('beforeunload', onHide);
+      flushPendingDraftRef.current();
+    };
+  }, []);
 
   // 划词高亮操作
   const handleHighlightSelection = () => {
@@ -398,6 +459,12 @@ export function ShenlunPracticeView({
   };
 
   const handleSubmitAndGrade = async () => {
+    // 交卷前取消待执行的草稿防抖
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+    draftDirtyRef.current = false;
     setGradingOpen(true);
     setMobilePane('answer');
     await onSubmitPaper(
@@ -442,7 +509,14 @@ export function ShenlunPracticeView({
       <header className="practice-header">
         <div className="practice-header-inner">
           <div className="practice-title-group">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onExit}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={async () => {
+                await flushPendingDraft();
+                onExit();
+              }}
+            >
               <IconArrowLeft size={15} />
               退出
             </button>

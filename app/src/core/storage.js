@@ -29,6 +29,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
     targetScore200: 140,
     scoreScale: 200, // 200 | 100
   },
+  sync: {
+    desktopDir: '', // 桌面端自选同步目录（空 = 应用默认数据目录）
+    desktopAutoSync: true, // 桌面端自动落盘本地 JSON 文件
+    includeApiKeyInSync: false, // 自动落盘是否包含 API Key 明文
+  },
 });
 
 function deepClone(value) {
@@ -61,7 +66,34 @@ function mergeSettings(raw) {
       ...DEFAULT_SETTINGS.ui,
       ...(src.ui && typeof src.ui === 'object' ? src.ui : {}),
     },
+    sync: {
+      ...DEFAULT_SETTINGS.sync,
+      ...(src.sync && typeof src.sync === 'object' ? src.sync : {}),
+    },
   };
+}
+
+/**
+ * 主动申请浏览器持久化存储，降低 IndexedDB 被浏览器自动回收的风险（永不抛错）
+ * @returns {Promise<{ supported: boolean, persisted: boolean }>}
+ */
+export async function requestPersistentStorage() {
+  try {
+    const storageApi = typeof navigator !== 'undefined' ? navigator.storage : null;
+    if (!storageApi || typeof storageApi.persist !== 'function') {
+      return { supported: false, persisted: false };
+    }
+    let persisted = false;
+    if (typeof storageApi.persisted === 'function') {
+      persisted = await storageApi.persisted();
+    }
+    if (!persisted) {
+      persisted = await storageApi.persist();
+    }
+    return { supported: true, persisted: Boolean(persisted) };
+  } catch {
+    return { supported: false, persisted: false };
+  }
 }
 
 /**
@@ -122,8 +154,16 @@ function createIndexedDBDriver(dbName) {
           }
         };
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('IndexedDB 打开失败'));
+        request.onerror = () => {
+          dbPromise = null;
+          reject(request.error || new Error('IndexedDB 打开失败'));
+        };
+        request.onblocked = () => {
+          dbPromise = null;
+          reject(new Error('IndexedDB 被其他窗口占用，请关闭其他标签页后重试'));
+        };
       } catch (err) {
+        dbPromise = null;
         reject(err);
       }
     });
@@ -239,18 +279,63 @@ export function createStorage(options = {}) {
   const dbName = options.dbName || DEFAULT_DB_NAME;
   const canUseIDB = !options.forceMemory && typeof globalThis.indexedDB !== 'undefined' && globalThis.indexedDB !== null;
   let driver = canUseIDB ? createIndexedDBDriver(dbName) : createMemoryDriver();
+  let fallbackReason = null;
+  const dataChangeListeners = new Set();
+  const statusChangeListeners = new Set();
+
+  function emitDataChange(reason) {
+    for (const fn of Array.from(dataChangeListeners)) {
+      try {
+        fn(reason);
+      } catch {
+        // 监听器异常不影响存储主流程
+      }
+    }
+  }
+
+  function emitStatusChange() {
+    for (const fn of Array.from(statusChangeListeners)) {
+      try {
+        fn({ backend: driver.backend, fallbackReason });
+      } catch {
+        // 监听器异常不影响存储主流程
+      }
+    }
+  }
 
   async function runOp(fn) {
     try {
       return await fn(driver);
     } catch (err) {
-      // 如果浏览器隐私模式导致 IndexedDB 不可用，自动降级为内存存储避免崩溃
+      // 如果浏览器隐私模式导致 IndexedDB 不可用，自动降级为内存存储避免崩溃（并显式记录原因供界面告警）
       if (driver.backend === 'indexeddb') {
+        fallbackReason = err?.message || '浏览器限制了 IndexedDB 访问';
         driver = createMemoryDriver();
+        emitStatusChange();
         return await fn(driver);
       }
       throw err;
     }
+  }
+
+  /** 包装写操作：完成后广播数据变更（供本地文件自动落盘订阅） */
+  function notifying(reason, fn) {
+    return async (...args) => {
+      const result = await fn(...args);
+      emitDataChange(reason);
+      return result;
+    };
+  }
+
+  async function hasAnyUserData() {
+    const [papers, attempts, wrongs, raw] = await Promise.all([
+      runOp((d) => d.getAll('customPapers')),
+      runOp((d) => d.getAll('attempts')),
+      runOp((d) => d.getAll('wrongBook')),
+      runOp((d) => d.get('settings', 'app_settings')),
+    ]);
+    if (papers.length > 0 || attempts.length > 0 || wrongs.length > 0) return true;
+    return Boolean(raw?.byok?.apiKey);
   }
 
   // ==================== 1. customPapers ====================
@@ -341,6 +426,10 @@ export function createStorage(options = {}) {
       ...(attempt.checkedRubrics || {}),
       ...(attempt.rubricChecks || {}),
     };
+    const mergedSelfScores = {
+      ...(existing?.selfScores || {}),
+      ...(attempt.selfScores && typeof attempt.selfScores === 'object' ? attempt.selfScores : {}),
+    };
 
     const record = {
       id,
@@ -377,6 +466,7 @@ export function createStorage(options = {}) {
       taskAnswers: deepClone(mergedShenlunAnswers),
       rubricChecks: mergedRubricChecks,
       checkedRubrics: deepClone(mergedRubricChecks),
+      selfScores: mergedSelfScores,
       aiGrades: { ...(existing?.aiGrades || {}), ...(attempt.aiGrades || {}) },
       highlights: attempt.highlights !== undefined ? deepClone(attempt.highlights) : existing?.highlights || {},
       totalScore: attempt.totalScore !== undefined ? attempt.totalScore : existing?.totalScore ?? null,
@@ -862,6 +952,10 @@ export function createStorage(options = {}) {
         ...current.ui,
         ...(partial?.ui && typeof partial.ui === 'object' ? partial.ui : {}),
       },
+      sync: {
+        ...current.sync,
+        ...(partial?.sync && typeof partial.sync === 'object' ? partial.sync : {}),
+      },
     });
     return runOp((d) => d.put('settings', 'app_settings', next));
   }
@@ -889,6 +983,8 @@ export function createStorage(options = {}) {
 
     const includeApiKey = options.includeApiKey === true;
     const exportedSettings = deepClone(settings);
+    // 同步目录为本机路径，不随备份导出
+    delete exportedSettings.sync;
     let apiKeyRedacted = false;
 
     if (!includeApiKey && exportedSettings.byok?.apiKey) {
@@ -933,6 +1029,24 @@ export function createStorage(options = {}) {
     const { customPapers = [], attempts = [], wrongBook = [], settings = null } = payload.data;
     const existingSettings = await getSettings();
 
+    // preferNewer：自动同步恢复场景下，若本地记录更新则保留本地，避免陈旧文件覆盖新数据
+    const preferNewer = options.preferNewer === true && mode === 'merge';
+    const localHadData = preferNewer ? await hasAnyUserData() : true;
+    const recordStamp = (r) =>
+      Math.max(
+        Number(r?.updatedAt) || 0,
+        Number(r?.lastWrongAt) || 0,
+        Number(r?.lastCorrectAt) || 0,
+        Number(r?.masteredAt) || 0,
+        Number(r?.createdAt) || 0
+      );
+    const shouldSkipIncoming = async (storeName, key, incoming) => {
+      if (!preferNewer) return false;
+      const local = await runOp((d) => d.get(storeName, key));
+      return Boolean(local) && recordStamp(local) > recordStamp(incoming);
+    };
+    let skippedCount = 0;
+
     if (mode === 'replace') {
       await resetAllData();
     }
@@ -941,6 +1055,10 @@ export function createStorage(options = {}) {
     if (Array.isArray(customPapers)) {
       for (const p of customPapers) {
         if (p && p.id) {
+          if (await shouldSkipIncoming('customPapers', String(p.id), p)) {
+            skippedCount++;
+            continue;
+          }
           await runOp((d) => d.put('customPapers', String(p.id), p));
           paperCount++;
         }
@@ -953,6 +1071,10 @@ export function createStorage(options = {}) {
     if (Array.isArray(attempts)) {
       for (const a of attempts) {
         if (a && a.id) {
+          if (await shouldSkipIncoming('attempts', String(a.id), a)) {
+            skippedCount++;
+            continue;
+          }
           await runOp((d) => d.put('attempts', String(a.id), a));
           attemptCount++;
         }
@@ -965,6 +1087,10 @@ export function createStorage(options = {}) {
     if (Array.isArray(wrongBook)) {
       for (const w of wrongBook) {
         if (w && w.id) {
+          if (await shouldSkipIncoming('wrongBook', String(w.id), w)) {
+            skippedCount++;
+            continue;
+          }
           await runOp((d) => d.put('wrongBook', String(w.id), w));
           wrongCount++;
         }
@@ -973,13 +1099,17 @@ export function createStorage(options = {}) {
       warnings.push('备份中 wrongBook 不是数组，已跳过');
     }
 
-    if (settings && typeof settings === 'object') {
+    let settingsImported = false;
+    if (settings && typeof settings === 'object' && !(preferNewer && localHadData)) {
       const merged = mergeSettings(settings);
+      // 同步路径属于本机环境，导入备份时始终保留本地现有同步设置
+      merged.sync = { ...existingSettings.sync };
       // 合并模式下若备份已脱敏空密钥，保留本地已有密钥以免误清空
       if (mode === 'merge' && !merged.byok.apiKey && existingSettings.byok.apiKey) {
         merged.byok.apiKey = existingSettings.byok.apiKey;
       }
       await runOp((d) => d.put('settings', 'app_settings', merged));
+      settingsImported = true;
     }
 
     return {
@@ -990,37 +1120,60 @@ export function createStorage(options = {}) {
         attempts: attemptCount,
         wrongBook: wrongCount,
       },
+      skipped: skippedCount,
+      settingsImported,
       warnings,
     };
+  }
+
+  /** 导入备份：silentSync 为 true 时（如启动从本地文件合并）不触发数据变更广播，避免回写循环 */
+  async function importAllBackupNotifying(jsonInput, options = {}) {
+    const result = await importAllBackup(jsonInput, options);
+    if (options?.silentSync !== true) emitDataChange('importAllBackup');
+    return result;
   }
 
   return {
     get backend() {
       return driver.backend;
     },
+    get fallbackReason() {
+      return fallbackReason;
+    },
+    onDataChange(fn) {
+      if (typeof fn !== 'function') return () => {};
+      dataChangeListeners.add(fn);
+      return () => dataChangeListeners.delete(fn);
+    },
+    onStatusChange(fn) {
+      if (typeof fn !== 'function') return () => {};
+      statusChangeListeners.add(fn);
+      return () => statusChangeListeners.delete(fn);
+    },
+    hasAnyUserData,
     listCustomPapers,
     getCustomPaper,
-    saveCustomPaper,
-    deleteCustomPaper,
+    saveCustomPaper: notifying('saveCustomPaper', saveCustomPaper),
+    deleteCustomPaper: notifying('deleteCustomPaper', deleteCustomPaper),
     listAttempts,
     getAttempt,
     getLatestDraft,
-    saveAttempt,
-    deleteAttempt,
-    submitAttempt,
+    saveAttempt: notifying('saveAttempt', saveAttempt),
+    deleteAttempt: notifying('deleteAttempt', deleteAttempt),
+    submitAttempt: notifying('submitAttempt', submitAttempt),
     getAttemptedQuestionUids,
     getQuestionPracticeStats,
-    syncWrongBookFromAttempt,
+    syncWrongBookFromAttempt: notifying('syncWrongBookFromAttempt', syncWrongBookFromAttempt),
     listWrongQuestions,
-    markWrongMastered,
-    removeWrongQuestion,
+    markWrongMastered: notifying('markWrongMastered', markWrongMastered),
+    removeWrongQuestion: notifying('removeWrongQuestion', removeWrongQuestion),
     buildWrongBookPaper,
     getSettings,
-    saveSettings,
-    clearByokKey,
-    resetAllData,
+    saveSettings: notifying('saveSettings', saveSettings),
+    clearByokKey: notifying('clearByokKey', clearByokKey),
+    resetAllData: notifying('resetAllData', resetAllData),
     exportAllBackup,
-    importAllBackup,
+    importAllBackup: importAllBackupNotifying,
   };
 }
 

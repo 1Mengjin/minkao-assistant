@@ -40,6 +40,8 @@ jobs:
 
       - name: Install, test, and build static site
         working-directory: app
+        env:
+          APP_REPO: ${{ github.repository }}
         run: |
           npm ci
           npm test

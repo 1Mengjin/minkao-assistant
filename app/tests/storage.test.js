@@ -302,3 +302,92 @@ test('getAttemptedQuestionUids 与 getQuestionPracticeStats 汇总专项乱序�
 if (!process.argv.some((arg) => arg.includes('training.test.js'))) {
   await import('./training.test.js');
 }
+
+
+test('saveAttempt 持久化申论手动自评分 selfScores 并与既有记录合并', async () => {
+  const store = createStorage({ forceMemory: true });
+  const saved = await store.saveAttempt({
+    id: 'att-self',
+    paperId: 'sl-1',
+    subject: 'shenlun',
+    status: 'draft',
+    selfScores: { t1: 12.5 },
+  });
+  assert.deepEqual(saved.selfScores, { t1: 12.5 });
+
+  const merged = await store.saveAttempt({ id: 'att-self', subject: 'shenlun', selfScores: { t2: 8 } });
+  assert.deepEqual(merged.selfScores, { t1: 12.5, t2: 8 });
+
+  const reloaded = await store.getAttempt('att-self');
+  assert.deepEqual(reloaded.selfScores, { t1: 12.5, t2: 8 });
+});
+
+test('onDataChange 在写操作后触发，importAllBackup(silentSync) 不触发回写广播', async () => {
+  const store = createStorage({ forceMemory: true });
+  const reasons = [];
+  const off = store.onDataChange((reason) => reasons.push(reason));
+
+  await store.saveCustomPaper(makeSamplePaper());
+  await store.saveAttempt({ id: 'a1', paperId: 'p', subject: 'xingce', status: 'draft' });
+  assert.ok(reasons.includes('saveCustomPaper'));
+  assert.ok(reasons.includes('saveAttempt'));
+
+  const backup = await store.exportAllBackup();
+  const before = reasons.length;
+  await store.importAllBackup(backup, { mode: 'merge', silentSync: true });
+  assert.equal(reasons.length, before, 'silentSync 导入不应触发广播');
+
+  await store.importAllBackup(backup, { mode: 'merge' });
+  assert.equal(reasons.length, before + 1);
+  assert.equal(reasons[reasons.length - 1], 'importAllBackup');
+
+  off();
+  await store.saveCustomPaper({ ...makeSamplePaper(), id: 'paper-sample-2' });
+  assert.equal(reasons.length, before + 1, '取消订阅后不应再收到通知');
+});
+
+test('settings.sync 默认值、合并保存，备份不含同步目录且导入时保留本机同步设置', async () => {
+  const store = createStorage({ forceMemory: true });
+  const defaults = await store.getSettings();
+  assert.deepEqual(defaults.sync, { desktopDir: '', desktopAutoSync: true, includeApiKeyInSync: false });
+
+  await store.saveSettings({ sync: { desktopDir: 'D:/netdisk/minkao' } });
+  const after = await store.getSettings();
+  assert.equal(after.sync.desktopDir, 'D:/netdisk/minkao');
+  assert.equal(after.sync.desktopAutoSync, true);
+
+  const backup = await store.exportAllBackup();
+  assert.equal(backup.data.settings.sync, undefined);
+
+  const store2 = createStorage({ forceMemory: true });
+  await store2.saveSettings({ sync: { desktopDir: 'E:/local' } });
+  await store2.importAllBackup(backup, { mode: 'merge' });
+  assert.equal((await store2.getSettings()).sync.desktopDir, 'E:/local');
+});
+
+test('importAllBackup(preferNewer) 保留本地更新的记录，hasAnyUserData 反映是否有用户数据', async () => {
+  const store = createStorage({ forceMemory: true });
+  assert.equal(await store.hasAnyUserData(), false);
+
+  const local = await store.saveAttempt({ id: 'a-new', paperId: 'p', subject: 'xingce', status: 'draft', answers: { 1: 'A' } });
+  assert.equal(await store.hasAnyUserData(), true);
+
+  const staleBackup = {
+    data: {
+      attempts: [
+        { ...local, answers: { 1: 'D' }, updatedAt: local.updatedAt - 10000 },
+        { id: 'a-only-in-file', paperId: 'p2', subject: 'xingce', status: 'submitted', updatedAt: 1 },
+      ],
+    },
+  };
+
+  const res = await store.importAllBackup(staleBackup, { mode: 'merge', preferNewer: true, silentSync: true });
+  assert.equal(res.counts.attempts, 1);
+  assert.equal(res.skipped, 1);
+  assert.equal((await store.getAttempt('a-new')).answers[1], 'A');
+  assert.ok(await store.getAttempt('a-only-in-file'));
+
+  // 不启用 preferNewer 时，文件中的记录直接覆盖（手动恢复备份语义）
+  await store.importAllBackup(staleBackup, { mode: 'merge', silentSync: true });
+  assert.equal((await store.getAttempt('a-new')).answers[1], 'D');
+});

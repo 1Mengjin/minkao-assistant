@@ -154,29 +154,82 @@ export function XingcePracticeView({
     paper?.isShuffled === true;
 
   // 自动防抖保存草稿（后台静默，不打扰用户；虚拟乱序专项仅在有作答时保存并附带 topicConfig）
+  // 通过 dirty 标记 + 退出/切后台/卸载时立即 flush，避免 1.2 秒防抖窗口内的最后一次作答丢失
+  const latestDraftRef = useRef({ answers, uncertain, elapsedSeconds });
+  latestDraftRef.current = { answers, uncertain, elapsedSeconds };
+  const draftTimerRef = useRef(null);
+  const draftDirtyRef = useRef(false);
+
+  const buildDraftPayload = useCallback(() => {
+    const latest = latestDraftRef.current;
+    return {
+      id: attemptId,
+      paperId: paper.id,
+      paperTitle: paper.title,
+      subject: 'xingce',
+      mode: paper.mode || 'full',
+      orderMode: paper.orderMode || null,
+      topicConfig: paper.topicConfig || null,
+      status: 'draft',
+      startedAt,
+      elapsedSeconds: latest.elapsedSeconds,
+      answers: latest.answers,
+      uncertain: latest.uncertain,
+      questionTimes: questionTimesRef.current,
+    };
+  }, [attemptId, paper?.id, paper?.title, paper?.mode, paper?.orderMode, paper?.topicConfig, startedAt]);
+
+  const flushPendingDraft = useCallback(() => {
+    if (mode !== 'practice' || !paper?.id || !draftDirtyRef.current) return Promise.resolve();
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+    const latest = latestDraftRef.current;
+    const hasAnyInput = Object.keys(latest.answers).length > 0 || Object.keys(latest.uncertain).length > 0;
+    if (paper.isVirtual && !hasAnyInput) {
+      draftDirtyRef.current = false;
+      return Promise.resolve();
+    }
+    flushCurrentQuestionTime();
+    draftDirtyRef.current = false;
+    return Promise.resolve(onSaveDraft(buildDraftPayload())).catch(() => undefined);
+  }, [mode, paper?.id, paper?.isVirtual, flushCurrentQuestionTime, onSaveDraft, buildDraftPayload]);
+
+  const flushPendingDraftRef = useRef(flushPendingDraft);
+  flushPendingDraftRef.current = flushPendingDraft;
+
   useEffect(() => {
-    if (mode !== 'practice' || !paper?.id) return undefined;
-    const hasAnyInput = Object.keys(answers).length > 0 || Object.keys(uncertain).length > 0;
-    if (paper.isVirtual && !hasAnyInput) return undefined;
+    if (mode !== 'practice' || !paper?.id || !draftDirtyRef.current) return undefined;
     const timer = setTimeout(() => {
-      onSaveDraft({
-        id: attemptId,
-        paperId: paper.id,
-        paperTitle: paper.title,
-        subject: 'xingce',
-        mode: paper.mode || 'full',
-        orderMode: paper.orderMode || null,
-        topicConfig: paper.topicConfig || null,
-        status: 'draft',
-        startedAt,
-        elapsedSeconds,
-        answers,
-        uncertain,
-        questionTimes: questionTimesRef.current,
-      });
+      if (draftTimerRef.current === timer) draftTimerRef.current = null;
+      flushPendingDraftRef.current();
     }, 1200);
-    return () => clearTimeout(timer);
-  }, [answers, uncertain, mode, attemptId, paper?.id, paper?.title, paper?.mode, paper?.orderMode, paper?.topicConfig, paper?.isVirtual, startedAt]);
+    draftTimerRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (draftTimerRef.current === timer) draftTimerRef.current = null;
+    };
+  }, [answers, uncertain, mode, paper?.id]);
+
+  // 切后台 / 关闭页面 / 组件卸载时立即落盘未保存的作答
+  useEffect(() => {
+    const onHide = () => {
+      flushPendingDraftRef.current();
+    };
+    const onVisibility = () => {
+      if (document.hidden) onHide();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onHide);
+    window.addEventListener('beforeunload', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('beforeunload', onHide);
+      flushPendingDraftRef.current();
+    };
+  }, []);
 
   const goToIndex = useCallback(
     (idx) => {
@@ -191,6 +244,7 @@ export function XingcePracticeView({
   const handleSelectOption = useCallback(
     (letter) => {
       if (mode !== 'practice' || !currentQuestion) return;
+      draftDirtyRef.current = true;
       setAnswers((prev) => ({ ...prev, [currentQuestion.id]: letter }));
     },
     [mode, currentQuestion]
@@ -198,6 +252,7 @@ export function XingcePracticeView({
 
   const handleToggleUncertain = useCallback(() => {
     if (!currentQuestion) return;
+    draftDirtyRef.current = true;
     setUncertain((prev) => {
       const next = { ...prev };
       if (next[currentQuestion.id]) delete next[currentQuestion.id];
@@ -325,6 +380,12 @@ export function XingcePracticeView({
   const handleConfirmSubmit = async () => {
     if (submitting) return;
     setSubmitting(true);
+    // 交卷前取消待执行的草稿防抖，避免把已交卷状态覆盖回 draft
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+    draftDirtyRef.current = false;
     try {
       const latestTimes = flushCurrentQuestionTime();
       const attemptPayload = {
@@ -727,11 +788,12 @@ export function XingcePracticeView({
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={() => {
+              onClick={async () => {
                 if (mode === 'review') {
                   setMode('report');
                 } else {
                   flushCurrentQuestionTime();
+                  await flushPendingDraft();
                   onExit();
                 }
               }}

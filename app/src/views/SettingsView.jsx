@@ -10,6 +10,13 @@ import {
   testConnection,
   validateByokConfig,
 } from '../core/byok.js';
+import {
+  buildDownloadPageUrl,
+  getAppRepo,
+  getAppVersion,
+  getClientRuntime,
+  getClientRuntimeLabel,
+} from '../core/updater.js';
 import { Modal, SegmentedTabs, downloadTextFile } from '../components/UI.jsx';
 import {
   IconAlert,
@@ -17,6 +24,7 @@ import {
   IconDownload,
   IconEye,
   IconEyeOff,
+  IconRefresh,
   IconTrash,
   IconUpload,
 } from '../components/Icons.jsx';
@@ -26,6 +34,13 @@ const FUJIAN_CITIES = ['全部', '省直', '福州', '厦门', '泉州', '漳州
 export function SettingsView({
   settings,
   storageBackend,
+  storageStatus,
+  localSync,
+  localSyncState,
+  appVersion,
+  clientRuntime,
+  updateState,
+  onCheckUpdate,
   onUpdateSettings,
   onClearApiKey,
   onExportBackup,
@@ -35,6 +50,15 @@ export function SettingsView({
 }) {
   const byok = settings?.byok || {};
   const ui = settings?.ui || {};
+  const resolvedVersion = appVersion || getAppVersion();
+  const resolvedRuntime = clientRuntime || getClientRuntime();
+  const runtimeLabel = getClientRuntimeLabel(resolvedRuntime);
+  const appRepo = useMemo(() => getAppRepo(), []);
+  const onlineDownloadUrl = useMemo(() => buildDownloadPageUrl(appRepo), [appRepo]);
+  const topDownloadHref = resolvedRuntime === 'web' ? './download.html' : onlineDownloadUrl;
+  const releasesPageUrl = `https://github.com/${appRepo}/releases`;
+  const updateResult = updateState?.result || null;
+  const isCheckingUpdate = updateState?.status === 'checking';
 
   const [showKey, setShowKey] = useState(false);
   const [testState, setTestState] = useState({ status: 'idle', latencyMs: 0, hint: '', errorType: null });
@@ -131,6 +155,83 @@ export function SettingsView({
     }
   };
 
+  const sync = localSyncState || {};
+  const syncMode = sync.mode || 'unsupported';
+  const [syncBusy, setSyncBusy] = useState(false);
+  const SYNC_STATUS_LABELS = {
+    idle: '待同步',
+    syncing: '同步中…',
+    synced: '已同步',
+    needs_permission: '需重新授权',
+    error: '同步异常',
+    disabled: '未启用',
+  };
+  const SYNC_STATUS_BADGES = {
+    idle: 'badge-neutral',
+    syncing: 'badge-accent',
+    synced: 'badge-success',
+    needs_permission: 'badge-warn',
+    error: 'badge-danger',
+    disabled: 'badge-neutral',
+  };
+  const SYNC_FAIL_MESSAGES = {
+    no_file: '未找到本地存档文件',
+    not_bound: '尚未绑定本地文件',
+    needs_permission: '需要先授权读写该文件',
+    permission_denied: '未获得文件读写授权',
+    invalid_json: '文件不是有效的 JSON',
+    invalid_format: '文件不是闽考小助手备份格式',
+    empty_file: '文件内容为空',
+  };
+  const formatSyncTime = (ts) =>
+    ts ? new Date(ts).toLocaleString('zh-CN', { hour12: false }) : '尚未同步';
+
+  const runSyncAction = async (fn, okMsg) => {
+    if (!localSync || syncBusy) return;
+    setSyncBusy(true);
+    try {
+      const res = await fn();
+      if (res?.cancelled) return;
+      if (res && res.ok === false) {
+        onNotify?.(res.message || SYNC_FAIL_MESSAGES[res.reason] || '操作未完成', 'error');
+      } else if (okMsg) {
+        onNotify?.(typeof okMsg === 'function' ? okMsg(res) : okMsg, 'success');
+      }
+    } catch (err) {
+      onNotify?.(err?.message || '操作失败', 'error');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const pullOkMessage = (res) => {
+    const c = res?.result?.counts || {};
+    return `已从文件合并恢复：自导卷 ${c.customPapers || 0} 份、作答 ${c.attempts || 0} 条、错题 ${c.wrongBook || 0} 条`;
+  };
+
+  const handleCopyUpdateLink = async (url) => {
+    const target = url || onlineDownloadUrl;
+    try {
+      await navigator.clipboard.writeText(target);
+      onNotify?.('已复制下载链接，可粘贴至浏览器下载', 'success');
+    } catch {
+      onNotify?.('复制失败，请手动打开下方 Releases 页面', 'error');
+    }
+  };
+
+  const formatReleaseDate = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+  };
+
+  const formatAssetSize = (bytes) => {
+    const n = Number(bytes);
+    if (!n || !Number.isFinite(n)) return '';
+    const mb = n / (1024 * 1024);
+    return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(n / 1024)} KB`;
+  };
+
   return (
     <div className="stack-lg">
       <div className="page-header" style={{ marginBottom: 0 }}>
@@ -142,7 +243,7 @@ export function SettingsView({
         </div>
         <div className="row-wrap">
           <a
-            href="./download.html"
+            href={topDownloadHref}
             target="_blank"
             rel="noreferrer"
             className="btn btn-secondary btn-sm"
@@ -470,7 +571,8 @@ export function SettingsView({
           <div>
             <h2 style={{ fontSize: 16, fontWeight: 620 }}>本地数据与全量备份</h2>
             <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              你的自导试卷、历次作答、错题本与偏好均保存在本地（存储引擎：{storageBackend}）
+              你的自导试卷、历次作答、错题本与偏好均保存在本地（存储引擎：{storageBackend}
+              {storageStatus?.persisted === true ? ' · 已获浏览器持久授权' : ''}）
             </p>
           </div>
         </div>
@@ -528,6 +630,459 @@ export function SettingsView({
             重置全部本地数据
           </button>
         </div>
+
+        {/* 自动落盘本地 JSON 文件（桌面端自动 / 浏览器绑定文件） */}
+        <div className="card-subtle stack-sm">
+          <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <strong style={{ fontSize: 13.5 }}>自动落盘本地 JSON 文件</strong>
+            {syncMode !== 'unsupported' && (
+              <span className={`badge ${SYNC_STATUS_BADGES[sync.status] || 'badge-neutral'}`}>
+                {SYNC_STATUS_LABELS[sync.status] || '待同步'}
+              </span>
+            )}
+          </div>
+
+          {syncMode === 'tauri' && (
+            <>
+              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.65 }}>
+                桌面端会在每次刷题、交卷或修改设置后，自动把全量存档同步写入下方的本地文件（格式与「导出全量 JSON 备份」一致），可直接选择网盘同步目录。
+              </p>
+              <label
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)', cursor: 'pointer' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={sync.autoSyncEnabled !== false}
+                  disabled={syncBusy}
+                  onChange={(e) =>
+                    runSyncAction(() => localSync.setDesktopAutoSync(e.target.checked), e.target.checked ? '已开启本地文件自动落盘' : '已关闭自动落盘')
+                  }
+                />
+                启用本地文件自动落盘
+              </label>
+              <label
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)', cursor: 'pointer' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(sync.includeApiKey)}
+                  disabled={syncBusy}
+                  onChange={(e) =>
+                    runSyncAction(() => localSync.setIncludeApiKeyInSync(e.target.checked))
+                  }
+                />
+                自动落盘时包含 API Key 明文（默认关闭，网盘同步目录请谨慎开启）
+              </label>
+              <div style={{ fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.6 }}>
+                <div>
+                  当前文件：
+                  <code style={{ fontFamily: 'var(--font-mono)', wordBreak: 'break-all', userSelect: 'all' }}>
+                    {sync.filePath || '读取中…'}
+                  </code>
+                  {sync.isCustomDir ? '（自选目录）' : '（应用默认数据目录）'}
+                </div>
+                <div>上次写入：{formatSyncTime(sync.lastSyncedAt)}</div>
+                {sync.status === 'error' && sync.lastError && (
+                  <div style={{ color: 'var(--color-danger)' }}>异常：{sync.lastError}</div>
+                )}
+              </div>
+              <div className="row-wrap">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={syncBusy}
+                  onClick={() =>
+                    runSyncAction(() => localSync.chooseDesktopDirectory(), '已切换同步文件夹并完成写入')
+                  }
+                >
+                  选择同步文件夹（支持网盘目录）
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={syncBusy}
+                  onClick={() => runSyncAction(() => localSync.openDesktopDirectory())}
+                >
+                  打开所在文件夹
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={syncBusy}
+                  onClick={() => runSyncAction(() => localSync.syncNow(), '已写入本地文件')}
+                >
+                  立即写入
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={syncBusy}
+                  onClick={() => runSyncAction(() => localSync.pullFromLocalFile(), pullOkMessage)}
+                >
+                  从文件合并恢复
+                </button>
+                {sync.isCustomDir && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={syncBusy}
+                    onClick={() => runSyncAction(() => localSync.resetDesktopDirectory(), '已恢复默认目录')}
+                  >
+                    恢复默认目录
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
+          {syncMode === 'web-fsa' && (
+            <>
+              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.65 }}>
+                绑定一个本地 .json 文件后，每次刷题或修改设置都会自动同步写回该文件（与桌面端通用同一备份格式，可放在网盘目录）。浏览器重启后可能需要点击一次「恢复授权」。
+              </p>
+
+              {!sync.fileName && (
+                <div className="row-wrap">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={syncBusy}
+                    onClick={() => runSyncAction(() => localSync.bindWebNewFile(), '已绑定本地文件并完成写入')}
+                  >
+                    新建并绑定本地文件
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={syncBusy}
+                    onClick={() => runSyncAction(() => localSync.bindWebExistingFile(), '已绑定已有备份文件并合并同步')}
+                  >
+                    绑定已有备份文件
+                  </button>
+                </div>
+              )}
+
+              {sync.fileName && sync.status === 'needs_permission' && (
+                <>
+                  <div
+                    style={{
+                      padding: '9px 12px',
+                      borderRadius: 8,
+                      background: 'var(--color-warning-soft)',
+                      border: '1px solid var(--color-warning-border)',
+                      color: 'var(--color-warning)',
+                      fontSize: 12.5,
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    已绑定「{sync.fileName}」，但浏览器需要你重新授权读写后才能继续自动同步。
+                  </div>
+                  <div className="row-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={syncBusy}
+                      onClick={() => runSyncAction(() => localSync.reconnectWebHandle(), '已恢复授权并同步')}
+                    >
+                      一键恢复授权并同步
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={syncBusy}
+                      onClick={() => runSyncAction(() => localSync.unbindWebFile(), '已解除绑定')}
+                    >
+                      解除绑定
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {sync.fileName && sync.status !== 'needs_permission' && (
+                <>
+                  <label
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)', cursor: 'pointer' }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(sync.includeApiKey)}
+                      disabled={syncBusy}
+                      onChange={(e) =>
+                        runSyncAction(() => localSync.setIncludeApiKeyInSync(e.target.checked))
+                      }
+                    />
+                    自动落盘时包含 API Key 明文（默认关闭）
+                  </label>
+                  <div style={{ fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.6 }}>
+                    <div>
+                      已绑定文件：
+                      <code style={{ fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{sync.fileName}</code>
+                    </div>
+                    <div>上次写入：{formatSyncTime(sync.lastSyncedAt)}</div>
+                    {sync.status === 'error' && sync.lastError && (
+                      <div style={{ color: 'var(--color-danger)' }}>异常：{sync.lastError}</div>
+                    )}
+                  </div>
+                  <div className="row-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={syncBusy}
+                      onClick={() => runSyncAction(() => localSync.syncNow(), '已写入本地文件')}
+                    >
+                      立即写入
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={syncBusy}
+                      onClick={() => runSyncAction(() => localSync.pullFromLocalFile(), pullOkMessage)}
+                    >
+                      从文件合并恢复
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={syncBusy}
+                      onClick={() => runSyncAction(() => localSync.bindWebNewFile(), '已切换绑定文件并完成写入')}
+                    >
+                      切换文件
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={syncBusy}
+                      onClick={() => runSyncAction(() => localSync.unbindWebFile(), '已解除绑定')}
+                    >
+                      解除绑定
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {syncMode === 'unsupported' && (
+            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.65 }}>
+              当前环境（Safari / Firefox / 手机浏览器 / Android 客户端）不支持自动写入本地文件。请定期使用上方「导出全量 JSON 备份」，或改用 Windows 桌面客户端 / Chrome / Edge 网页版。
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* 4. 应用版本与客户端更新 */}
+      <section className="card stack-md">
+        <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h2 style={{ fontSize: 16, fontWeight: 620 }}>应用版本与客户端更新</h2>
+            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+              轻量检查 GitHub Releases 最新版本，手动确认后跳转下载或前往下载中心
+            </p>
+          </div>
+          <div className="row-wrap">
+            <span className="badge badge-neutral tabular">当前 v{resolvedVersion}</span>
+            <span className="badge badge-accent">{runtimeLabel}</span>
+          </div>
+        </div>
+
+        <div className="row-wrap">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={isCheckingUpdate}
+            aria-busy={isCheckingUpdate}
+            onClick={() => onCheckUpdate?.({ silent: false })}
+          >
+            {isCheckingUpdate ? <span className="spinner" /> : <IconRefresh size={14} />}
+            {isCheckingUpdate ? '正在检查…' : '检查更新'}
+          </button>
+          <a
+            href={onlineDownloadUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-secondary btn-sm"
+          >
+            <IconDownload size={14} />
+            打开下载中心
+          </a>
+        </div>
+
+        {updateResult?.ok && updateResult.hasUpdate && (
+          <div className="card-subtle stack-sm">
+            <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <strong style={{ fontSize: 14, color: 'var(--color-primary)' }}>
+                发现新版本 {updateResult.latestTag}
+              </strong>
+              {formatReleaseDate(updateResult.publishedAt) && (
+                <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
+                  发布于 {formatReleaseDate(updateResult.publishedAt)}
+                </span>
+              )}
+            </div>
+
+            {updateResult.releaseNotes && (
+              <pre
+                style={{
+                  margin: 0,
+                  padding: 10,
+                  borderRadius: 8,
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border-subtle)',
+                  fontSize: 12.5,
+                  fontFamily: 'inherit',
+                  whiteSpace: 'pre-wrap',
+                  lineHeight: 1.65,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {updateResult.releaseNotes}
+              </pre>
+            )}
+
+            {resolvedRuntime === 'capacitor-android' && (
+              <div
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  background: 'var(--color-warning-soft)',
+                  border: '1px solid var(--color-warning-border)',
+                  color: 'var(--color-warning)',
+                  fontSize: 12.5,
+                  lineHeight: 1.6,
+                }}
+              >
+                <strong>升级提醒：</strong>升级前建议先点击上方「导出全量 JSON 备份」，若安装包签名不同需先卸载旧版（卸载会清空本地数据）。
+              </div>
+            )}
+
+            {resolvedRuntime === 'web' && (
+              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                网页版会自动随 GitHub Pages 部署更新，如未生效请刷新页面；如需使用 EXE / APK 客户端，可前往下载中心获取最新版。
+              </p>
+            )}
+
+            <div className="row-wrap">
+              {resolvedRuntime === 'tauri-windows' && updateResult.recommendedAsset && (
+                <a
+                  href={updateResult.recommendedAsset.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-primary btn-sm"
+                >
+                  <IconDownload size={14} />
+                  下载新版安装程序 (.exe)
+                  {formatAssetSize(updateResult.recommendedAsset.size)
+                    ? ` · ${formatAssetSize(updateResult.recommendedAsset.size)}`
+                    : ''}
+                </a>
+              )}
+
+              {resolvedRuntime === 'tauri-windows' && updateResult.portableAsset && (
+                <a
+                  href={updateResult.portableAsset.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-secondary btn-sm"
+                >
+                  <IconDownload size={14} />
+                  下载绿色便携版 (.exe)
+                  {formatAssetSize(updateResult.portableAsset.size)
+                    ? ` · ${formatAssetSize(updateResult.portableAsset.size)}`
+                    : ''}
+                </a>
+              )}
+
+              {resolvedRuntime === 'capacitor-android' && updateResult.recommendedAsset && (
+                <a
+                  href={updateResult.recommendedAsset.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-primary btn-sm"
+                >
+                  <IconDownload size={14} />
+                  下载新版 APK
+                  {formatAssetSize(updateResult.recommendedAsset.size)
+                    ? ` · ${formatAssetSize(updateResult.recommendedAsset.size)}`
+                    : ''}
+                </a>
+              )}
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  handleCopyUpdateLink(
+                    updateResult.recommendedAsset?.url || updateResult.downloadPageUrl
+                  )
+                }
+              >
+                复制下载链接
+              </button>
+
+              <a
+                href={updateResult.releaseUrl || releasesPageUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-ghost btn-sm"
+              >
+                前往 GitHub Releases
+              </a>
+            </div>
+          </div>
+        )}
+
+        {updateResult?.ok && !updateResult.hasUpdate && (
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 13,
+              color: 'var(--color-success)',
+            }}
+          >
+            <IconCheck size={15} />
+            <span>当前已是最新版本（v{updateResult.currentVersion}）</span>
+          </div>
+        )}
+
+        {updateState?.status === 'error' && updateResult && (
+          <div
+            className="stack-sm"
+            style={{
+              padding: '10px 12px',
+              borderRadius: 8,
+              background: 'var(--color-danger-soft)',
+              border: '1px solid var(--color-danger-border)',
+              color: 'var(--color-danger)',
+              fontSize: 12.5,
+              lineHeight: 1.6,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <IconAlert size={14} />
+              <span>{updateResult.message}</span>
+            </div>
+            <div className="row-wrap">
+              <a
+                href={updateResult.downloadPageUrl || onlineDownloadUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-secondary btn-sm"
+              >
+                前往下载中心
+              </a>
+              <a
+                href={updateResult.releasesUrl || releasesPageUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-secondary btn-sm"
+              >
+                前往 GitHub Releases
+              </a>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* 重置确认弹窗 */}

@@ -17,10 +17,19 @@ import {
   saveAttempt,
   saveCustomPaper,
   saveSettings,
+  requestPersistentStorage,
   storage,
   submitAttempt,
 } from './core/storage.js';
+import { createLocalFileSync } from './core/localFileSync.js';
 import { buildTopicPracticePaper } from './core/training.js';
+import {
+  checkForAppUpdate,
+  getAppVersion,
+  getClientRuntime,
+  getDismissedUpdateTag,
+  setDismissedUpdateTag,
+} from './core/updater.js';
 import { HomeView } from './views/HomeView.jsx';
 import { XingcePracticeView } from './views/XingcePracticeView.jsx';
 import { ShenlunPracticeView } from './views/ShenlunPracticeView.jsx';
@@ -48,6 +57,9 @@ function resolveRelativeDataUrl(filePath) {
   const cleaned = String(filePath || '').replace(/^\/+/, '');
   return `./${cleaned}`;
 }
+
+// 本地文件自动落盘同步控制器（桌面端自动写 JSON / 浏览器绑定本地文件）
+const localFileSync = createLocalFileSync({ storage });
 
 export function App() {
   const [activeTab, setActiveTab] = useState('practice');
@@ -90,6 +102,20 @@ export function App() {
   const bankCacheRef = useRef(new Map());
   const virtualPaperCacheRef = useRef(new Map());
 
+  // 轻量级客户端更新检查状态
+  const appVersion = useMemo(() => getAppVersion(), []);
+  const clientRuntime = useMemo(() => getClientRuntime(), []);
+  const [updateState, setUpdateState] = useState({ status: 'idle', result: null });
+  const [dismissedUpdateTag, setDismissedUpdateTagState] = useState(() => getDismissedUpdateTag());
+
+  // 存储引擎状态（含 IndexedDB 降级告警与浏览器持久化授权）与本地文件同步状态
+  const [storageStatus, setStorageStatus] = useState(() => ({
+    backend: storage.backend,
+    fallbackReason: storage.fallbackReason,
+    persisted: null,
+  }));
+  const [localSyncState, setLocalSyncState] = useState(() => localFileSync.getState());
+
   // 桌面端顶部导航滑动指示器
   const navListRef = useRef(null);
   const navBtnRefs = useRef({});
@@ -102,6 +128,44 @@ export function App() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3200);
   }, []);
+
+  const handleCheckUpdate = useCallback(
+    async ({ silent = false } = {}) => {
+      setUpdateState((prev) => ({ ...prev, status: 'checking' }));
+      const res = await checkForAppUpdate({ currentVersion: appVersion, runtime: clientRuntime });
+      if (res.ok) {
+        setUpdateState({ status: 'done', result: res });
+        if (!silent) {
+          if (res.hasUpdate) {
+            notify(`发现新版本 ${res.latestTag}`, 'info');
+          } else {
+            notify(`当前已是最新版本（v${res.currentVersion}）`, 'success');
+          }
+        }
+      } else {
+        setUpdateState({ status: 'error', result: res });
+        if (!silent) {
+          notify(res.message || '检查更新失败，请稍后重试', 'error');
+        }
+      }
+      return res;
+    },
+    [appVersion, clientRuntime, notify]
+  );
+
+  const handleDismissUpdate = useCallback((tag) => {
+    setDismissedUpdateTag(tag);
+    setDismissedUpdateTagState(tag);
+  }, []);
+
+  // 原生客户端（EXE / APK）启动后延迟静默检查一次更新
+  useEffect(() => {
+    if (clientRuntime === 'web') return undefined;
+    const timer = setTimeout(() => {
+      handleCheckUpdate({ silent: true });
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [clientRuntime, handleCheckUpdate]);
 
   // 应用阅读字号偏好到 <html>
   useEffect(() => {
@@ -233,6 +297,34 @@ export function App() {
     loadPaperIndex();
     loadBanksIndex();
   }, [refreshLocalState, loadPaperIndex, loadBanksIndex]);
+
+  // 存储引擎状态订阅 + 主动申请浏览器持久化存储
+  useEffect(() => {
+    const unsubscribe = storage.onStatusChange((s) => {
+      setStorageStatus((prev) => ({ ...prev, backend: s.backend, fallbackReason: s.fallbackReason }));
+    });
+    requestPersistentStorage().then((res) => {
+      setStorageStatus((prev) => ({ ...prev, persisted: res.supported ? res.persisted : null }));
+    });
+    return unsubscribe;
+  }, []);
+
+  // 本地文件同步：订阅状态并在启动时初始化（桌面端自动从本地文件合并恢复）
+  useEffect(() => {
+    const unsubscribe = localFileSync.subscribe((s) => setLocalSyncState(s));
+    localFileSync.init().catch(() => undefined);
+    return unsubscribe;
+  }, []);
+
+  // 从本地文件恢复了数据后刷新界面
+  const lastRestoredRef = useRef(null);
+  useEffect(() => {
+    const ts = localSyncState.lastRestoredAt;
+    if (ts && ts !== lastRestoredRef.current) {
+      lastRestoredRef.current = ts;
+      refreshLocalState();
+    }
+  }, [localSyncState.lastRestoredAt, refreshLocalState]);
 
   useEffect(() => {
     if (activeTab === 'kaoqing' && !kaoqingData && !kaoqingLoading) {
@@ -611,6 +703,63 @@ export function App() {
 
       {/* 主页面内容 */}
       <main className="main-container">
+        {storageStatus.backend !== 'indexeddb' && (
+          <div className="storage-warn-banner" role="alert">
+            <div className="storage-warn-banner-text">
+              <strong>当前为内存模式，刷新或关闭页面后作答记录会丢失</strong>
+              <span className="storage-warn-banner-meta">
+                {storageStatus.fallbackReason
+                  ? `原因：${storageStatus.fallbackReason}`
+                  : '浏览器限制了本地数据库（常见于无痕模式或禁用站点数据）。请改用普通窗口，或绑定本地备份文件 / 使用桌面客户端。'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setActiveTab('settings')}
+            >
+              去导出备份
+            </button>
+          </div>
+        )}
+
+        {updateState.result?.ok &&
+          updateState.result.hasUpdate &&
+          dismissedUpdateTag !== updateState.result.latestTag && (
+            <div className="update-banner" role="status" aria-live="polite">
+              <div className="update-banner-text">
+                <strong>发现新版本 {updateState.result.latestTag}</strong>
+                <span className="update-banner-meta">
+                  （当前 v{updateState.result.currentVersion}）
+                </span>
+              </div>
+              <div className="update-banner-actions">
+                <a
+                  href={updateState.result.recommendedAsset?.url || updateState.result.downloadPageUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-primary btn-sm"
+                >
+                  立即下载
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setActiveTab('settings')}
+                >
+                  查看详情
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => handleDismissUpdate(updateState.result.latestTag)}
+                >
+                  忽略此版本
+                </button>
+              </div>
+            </div>
+          )}
+
         {activeTab === 'practice' && (
           <HomeView
             builtInPapers={builtInPapers}
@@ -668,7 +817,14 @@ export function App() {
         {activeTab === 'settings' && (
           <SettingsView
             settings={settings}
-            storageBackend={storage.backend === 'indexeddb' ? 'IndexedDB（持久化）' : '内存降级'}
+            storageBackend={storageStatus.backend === 'indexeddb' ? 'IndexedDB（持久化）' : '内存降级'}
+            storageStatus={storageStatus}
+            localSync={localFileSync}
+            localSyncState={localSyncState}
+            appVersion={appVersion}
+            clientRuntime={clientRuntime}
+            updateState={updateState}
+            onCheckUpdate={handleCheckUpdate}
             onUpdateSettings={handleUpdateSettings}
             onClearApiKey={handleClearApiKey}
             onExportBackup={exportAllBackup}

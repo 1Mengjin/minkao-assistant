@@ -132,6 +132,64 @@
   animation: fadeIn var(--dur-base) var(--ease-out);
 }
 
+/* 轻量客户端更新提示条 */
+.update-banner,
+.storage-warn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+}
+
+.update-banner-text {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+
+.update-banner-meta {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.update-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* 存储降级（内存模式）告警条：沿用克制的暖色语义 */
+.storage-warn-banner {
+  background: var(--color-warning-soft);
+  border-color: var(--color-warning-border);
+}
+
+.storage-warn-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 220px;
+  font-size: var(--text-sm);
+  color: var(--color-warning);
+}
+
+.storage-warn-banner-meta {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
 /* 手机端底部固定 4 Tab 导航 */
 .bottom-nav {
   display: none;

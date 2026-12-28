@@ -98,6 +98,9 @@ jobs:
       - name: Build Tauri 2 Windows installer
         working-directory: app
         shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.prepare-meta.outputs.semver }}
+          APP_REPO: ${{ github.repository }}
         run: npm run tauri:build
 
       - name: Collect Windows installers
@@ -142,8 +145,12 @@ jobs:
 
       - name: Install dependencies and build web assets
         working-directory: app
+        env:
+          APP_VERSION: ${{ needs.prepare-meta.outputs.semver }}
+          APP_REPO: ${{ github.repository }}
         run: |
           npm ci
+          node scripts/sync-version.mjs
           npm test
           npm run build
 
