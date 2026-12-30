@@ -263,6 +263,10 @@ EXAM_TYPE_SLUG = {
     "县级卷": "xianji",
     "乡镇卷": "xiangzhen",
     "选调生": "xuandiaosheng",
+    "选调": "xuandiao",
+    "A类": "a",
+    "B类": "b",
+    "公安": "gongan",
     "春季": "chunji",
     "联考421": "lk421",
     "联考915": "lk915",
@@ -278,34 +282,44 @@ EXAM_TYPE_ORDER = {
     "县乡卷": 4,
     "县级卷": 5,
     "乡镇卷": 6,
-    "行政执法": 7,
-    "选调生": 8,
-    "春季": 9,
-    "上半年": 10,
-    "联考421": 11,
-    "联考913": 12,
-    "联考915": 13,
-    "联考918": 14,
+    "A类": 7,
+    "B类": 8,
+    "行政执法": 9,
+    "公安": 10,
+    "选调生": 11,
+    "选调": 12,
+    "春季": 13,
+    "上半年": 14,
+    "联考421": 15,
+    "联考913": 16,
+    "联考915": 17,
+    "联考918": 18,
 }
+
+# 可按省份动态覆盖的上下文（默认福建，保证既有 build_papers.main() 零变化）
+CURRENT_ID_PREFIX = "fj"
+CURRENT_PROVINCE_SHORT = "福建"
+CURRENT_ASSET_URL_PREFIX = "./data/papers/assets"
 
 
 def make_paper_id(year: int, subject: str, exam_type: str) -> str:
-    if year == 2026 and subject == "xingce":
-        return "fj-2026-xingce"
-    if year == 2026 and subject == "shenlun":
-        return "fj-2026-shenlun"
+    if CURRENT_ID_PREFIX == "fj":
+        if year == 2026 and subject == "xingce":
+            return "fj-2026-xingce"
+        if year == 2026 and subject == "shenlun":
+            return "fj-2026-shenlun"
     slug = EXAM_TYPE_SLUG.get(exam_type)
     if slug is None:
         raise ValueError(f"未知卷型用于生成 ID: {exam_type}")
-    return f"fj-{year}-{subject}-{slug}" if slug else f"fj-{year}-{subject}"
+    return f"{CURRENT_ID_PREFIX}-{year}-{subject}-{slug}" if slug else f"{CURRENT_ID_PREFIX}-{year}-{subject}"
 
 
 def make_short_title(year: int, subject: str, exam_type: str) -> str:
     subj_cn = "行测" if subject == "xingce" else "申论"
     if exam_type in ("统考", "通用卷"):
-        if year == 2025 and subject == "shenlun":
+        if CURRENT_ID_PREFIX == "fj" and year == 2025 and subject == "shenlun":
             return f"{year} 申论·通用卷"
-        return f"{year} 福建{subj_cn}"
+        return f"{year} {CURRENT_PROVINCE_SHORT}{subj_cn}"
     return f"{year} {subj_cn}·{exam_type}"
 
 
@@ -355,7 +369,7 @@ def copy_asset_image(md_path: Path, rel_img_path: str, paper_id: str, copied_map
     dest = dest_dir / fname
     if not dest.exists():
         shutil.copy2(src, dest)
-    return f"./data/papers/assets/{paper_id}/{fname}"
+    return f"{CURRENT_ASSET_URL_PREFIX}/{paper_id}/{fname}"
 
 
 MD_ESCAPE_RE = re.compile(r"\\([~*_\-])")

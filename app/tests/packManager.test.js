@@ -338,6 +338,14 @@ test('集成校验：真实 fujian/pack-manifest.json 与 provinces.json 清单�
   assert.equal(fj.dataPaths.packManifest, 'data/provinces/fujian/pack-manifest.json');
   assert.equal(fj.packMeta.version, manifest.version);
   assert.equal(fj.packMeta.totalBytes, manifest.totalBytes);
-  assert.equal(ln.dataPaths.packManifest, null);
-  assert.equal(ln.packMeta, null);
+
+  const lnManifestPath = path.join(PUBLIC_DIR, 'data/provinces/liaoning/pack-manifest.json');
+  assert.ok(fs.existsSync(lnManifestPath), '缺少 liaoning/pack-manifest.json');
+  const lnManifest = JSON.parse(fs.readFileSync(lnManifestPath, 'utf-8'));
+  assert.equal(lnManifest.schemaVersion, '1.0');
+  assert.equal(lnManifest.provinceId, 'liaoning');
+  assert.equal(lnManifest.totalFiles, lnManifest.jsonFiles.length + lnManifest.assetFiles.length);
+  assert.equal(ln.dataPaths.packManifest, 'data/provinces/liaoning/pack-manifest.json');
+  assert.equal(ln.packMeta.version, lnManifest.version);
+  assert.equal(ln.packMeta.totalBytes, lnManifest.totalBytes);
 });

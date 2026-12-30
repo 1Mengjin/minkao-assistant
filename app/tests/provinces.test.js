@@ -94,19 +94,21 @@ test('真实 app/public/data/provinces.json 通过 validateProvincesIndex 校验
   assert.equal(resolveProvinceDataUrl(fj, 'packManifest'), './data/provinces/fujian/pack-manifest.json');
   assert.equal(fj.cities.length, 11);
 
-  // 验证已注册的辽宁省份及其真实数据包与诚实能力标记
+  // 验证已注册的辽宁省份及其真实考情与真题数据包
   const ln = getProvinceById(normalized, 'liaoning');
   assert.ok(ln, 'provinces.json 应已注册 liaoning');
   assert.equal(ln.cities.length, 15);
   assert.equal(ln.defaultCity, '沈阳');
   assert.equal(ln.capabilities.hasKaoqing, true);
-  assert.equal(ln.capabilities.hasTrends, false);
-  assert.equal(ln.capabilities.hasPapers, false);
-  assert.equal(ln.capabilities.hasBanks, false);
+  assert.equal(ln.capabilities.hasTrends, true);
+  assert.equal(ln.capabilities.hasPapers, true);
+  assert.equal(ln.capabilities.hasBanks, true);
   assert.equal(resolveProvinceDataUrl(ln, 'kaoqing'), './data/provinces/liaoning/kaoqing.json');
-  assert.equal(resolveProvinceDataUrl(ln, 'trends'), null);
-  assert.equal(resolveProvinceDataUrl(ln, 'packManifest'), null);
-  assert.equal(getProvincePackMeta(ln), null);
+  assert.equal(resolveProvinceDataUrl(ln, 'trends'), './data/provinces/liaoning/exam_trends.json');
+  assert.equal(resolveProvinceDataUrl(ln, 'papersIndex'), './data/provinces/liaoning/papers/index.json');
+  assert.equal(resolveProvinceDataUrl(ln, 'banksIndex'), './data/provinces/liaoning/banks/index.json');
+  assert.equal(resolveProvinceDataUrl(ln, 'packManifest'), './data/provinces/liaoning/pack-manifest.json');
+  assert.ok(getProvincePackMeta(ln)?.version);
 
   const lnKaoqingPath = path.join(DATA_PUBLIC_DIR, ln.dataPaths.kaoqing);
   assert.ok(fs.existsSync(lnKaoqingPath), `缺失辽宁考情文件: ${lnKaoqingPath}`);

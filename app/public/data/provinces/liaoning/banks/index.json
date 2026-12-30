@@ -1,0 +1,288 @@
+{
+  "version": "1.0",
+  "totalQuestions": 1782,
+  "yearRange": [
+    2008,
+    2026
+  ],
+  "modules": [
+    {
+      "id": "sec1",
+      "name": "政治理论",
+      "file": "data/provinces/liaoning/banks/sec1.json",
+      "totalQuestions": 30,
+      "yearRange": [
+        2025,
+        2026
+      ],
+      "years": [
+        2026,
+        2025
+      ],
+      "subTypes": [
+        {
+          "name": "政策与建设",
+          "count": 18
+        },
+        {
+          "name": "时政与重要讲话",
+          "count": 8
+        },
+        {
+          "name": "马克思主义理论",
+          "count": 4
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec2",
+      "name": "常识判断",
+      "file": "data/provinces/liaoning/banks/sec2.json",
+      "totalQuestions": 300,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "科技与生活",
+          "count": 69
+        },
+        {
+          "name": "人文与历史",
+          "count": 63
+        },
+        {
+          "name": "政治与党史",
+          "count": 59
+        },
+        {
+          "name": "法律常识",
+          "count": 58
+        },
+        {
+          "name": "地理与经济",
+          "count": 32
+        },
+        {
+          "name": "综合常识",
+          "count": 19
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec3",
+      "name": "言语理解",
+      "file": "data/provinces/liaoning/banks/sec3.json",
+      "totalQuestions": 552,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "片段阅读",
+          "count": 269
+        },
+        {
+          "name": "逻辑填空",
+          "count": 247
+        },
+        {
+          "name": "语句表达",
+          "count": 36
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec4",
+      "name": "数量关系",
+      "file": "data/provinces/liaoning/banks/sec4.json",
+      "totalQuestions": 162,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "和差倍比与杂题",
+          "count": 36
+        },
+        {
+          "name": "几何问题",
+          "count": 27
+        },
+        {
+          "name": "数学运算综合",
+          "count": 22
+        },
+        {
+          "name": "排列组合与概率",
+          "count": 21
+        },
+        {
+          "name": "行程与工程",
+          "count": 21
+        },
+        {
+          "name": "数字推理",
+          "count": 18
+        },
+        {
+          "name": "经济与统筹",
+          "count": 17
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec5",
+      "name": "判断推理",
+      "file": "data/provinces/liaoning/banks/sec5.json",
+      "totalQuestions": 435,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "逻辑判断",
+          "count": 123
+        },
+        {
+          "name": "类比推理",
+          "count": 106
+        },
+        {
+          "name": "图形推理",
+          "count": 104
+        },
+        {
+          "name": "定义判断",
+          "count": 102
+        }
+      ],
+      "materialGroupCount": 0
+    },
+    {
+      "id": "sec6",
+      "name": "资料分析",
+      "file": "data/provinces/liaoning/banks/sec6.json",
+      "totalQuestions": 303,
+      "yearRange": [
+        2008,
+        2026
+      ],
+      "years": [
+        2026,
+        2025,
+        2024,
+        2023,
+        2022,
+        2021,
+        2020,
+        2019,
+        2018,
+        2017,
+        2016,
+        2015,
+        2014,
+        2008
+      ],
+      "subTypes": [
+        {
+          "name": "增长率与增长量",
+          "count": 80
+        },
+        {
+          "name": "比重问题",
+          "count": 55
+        },
+        {
+          "name": "综合分析",
+          "count": 48
+        },
+        {
+          "name": "读数与计算",
+          "count": 47
+        },
+        {
+          "name": "基期与现期",
+          "count": 37
+        },
+        {
+          "name": "平均数与倍数",
+          "count": 36
+        }
+      ],
+      "materialGroupCount": 61
+    }
+  ]
+}

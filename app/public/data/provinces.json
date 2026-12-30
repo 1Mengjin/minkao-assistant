@@ -190,18 +190,24 @@
       },
       "capabilities": {
         "hasKaoqing": true,
-        "hasTrends": false,
-        "hasPapers": false,
-        "hasBanks": false
+        "hasTrends": true,
+        "hasPapers": true,
+        "hasBanks": true
       },
       "dataPaths": {
         "kaoqing": "data/provinces/liaoning/kaoqing.json",
-        "trends": null,
-        "papersIndex": null,
-        "banksIndex": null,
-        "packManifest": null
+        "trends": "data/provinces/liaoning/exam_trends.json",
+        "papersIndex": "data/provinces/liaoning/papers/index.json",
+        "banksIndex": "data/provinces/liaoning/banks/index.json",
+        "packManifest": "data/provinces/liaoning/pack-manifest.json"
       },
-      "packMeta": null
+      "packMeta": {
+        "version": "20261231-eaba0db0",
+        "totalFiles": 431,
+        "totalBytes": 28021880,
+        "paperCount": 35,
+        "assetCount": 388
+      }
     }
   ]
 }

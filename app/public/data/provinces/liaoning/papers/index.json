@@ -1,0 +1,707 @@
+{
+  "version": "1.0",
+  "papers": [
+    {
+      "id": "ln-2026-xingce",
+      "title": "2026年辽宁省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2026 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2026,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2026-xingce.json",
+      "tags": [
+        "2026真题",
+        "统考",
+        "120题",
+        "含22图",
+        "含政治理论"
+      ],
+      "sourceNote": "提取自历年真题库 2026/行测-统考.md（6大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2026-shenlun-a",
+      "title": "2026年公务员多省联考《申论》题（辽宁A卷）",
+      "shortTitle": "2026 申论·A类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2026,
+      "examType": "A类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2026-shenlun-a.json",
+      "tags": [
+        "2026真题",
+        "A类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2026/申论-A类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2025-xingce",
+      "title": "2025年辽宁省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2025 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2025,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2025-xingce.json",
+      "tags": [
+        "2025真题",
+        "统考",
+        "120题",
+        "含26图",
+        "含政治理论"
+      ],
+      "sourceNote": "提取自历年真题库 2025/行测-统考.md（6大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2025-shenlun-a",
+      "title": "2025年公务员多省联考《申论》题（辽宁A卷）",
+      "shortTitle": "2025 申论·A类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2025,
+      "examType": "A类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2025-shenlun-a.json",
+      "tags": [
+        "2025真题",
+        "A类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2025/申论-A类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2025-shenlun-b",
+      "title": "2025年公务员多省联考《申论》题（辽宁B卷）",
+      "shortTitle": "2025 申论·B类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2025,
+      "examType": "B类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2025-shenlun-b.json",
+      "tags": [
+        "2025真题",
+        "B类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2025/申论-B类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2024-xingce",
+      "title": "2024年辽宁省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2024 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2024,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2024-xingce.json",
+      "tags": [
+        "2024真题",
+        "统考",
+        "120题",
+        "含25图"
+      ],
+      "sourceNote": "提取自历年真题库 2024/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2024-shenlun-a",
+      "title": "2024年公务员多省联考《申论》题（辽宁A卷）",
+      "shortTitle": "2024 申论·A类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2024,
+      "examType": "A类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2024-shenlun-a.json",
+      "tags": [
+        "2024真题",
+        "A类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2024/申论-A类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2024-shenlun-b",
+      "title": "2024年公务员多省联考《申论》题（辽宁B卷）",
+      "shortTitle": "2024 申论·B类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2024,
+      "examType": "B类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2024-shenlun-b.json",
+      "tags": [
+        "2024真题",
+        "B类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2024/申论-B类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2023-xingce",
+      "title": "2023年辽宁省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2023 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2023,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2023-xingce.json",
+      "tags": [
+        "2023真题",
+        "统考",
+        "120题",
+        "含34图"
+      ],
+      "sourceNote": "提取自历年真题库 2023/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2023-shenlun-a",
+      "title": "2023年公务员多省联考《申论》题（辽宁A卷）",
+      "shortTitle": "2023 申论·A类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2023,
+      "examType": "A类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2023-shenlun-a.json",
+      "tags": [
+        "2023真题",
+        "A类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2023/申论-A类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2023-shenlun-b",
+      "title": "2023年公务员多省联考《申论》题（辽宁B卷）",
+      "shortTitle": "2023 申论·B类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2023,
+      "examType": "B类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2023-shenlun-b.json",
+      "tags": [
+        "2023真题",
+        "B类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2023/申论-B类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2022-xingce",
+      "title": "2022年辽宁省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2022 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2022,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2022-xingce.json",
+      "tags": [
+        "2022真题",
+        "统考",
+        "120题",
+        "含26图"
+      ],
+      "sourceNote": "提取自历年真题库 2022/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2022-shenlun-a",
+      "title": "2022年公务员多省联考《申论》题（辽宁A卷）",
+      "shortTitle": "2022 申论·A类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2022,
+      "examType": "A类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2022-shenlun-a.json",
+      "tags": [
+        "2022真题",
+        "A类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2022/申论-A类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2022-shenlun-b",
+      "title": "2022年公务员多省联考《申论》题（辽宁B卷）",
+      "shortTitle": "2022 申论·B类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2022,
+      "examType": "B类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2022-shenlun-b.json",
+      "tags": [
+        "2022真题",
+        "B类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2022/申论-B类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2021-xingce",
+      "title": "2021年辽宁省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2021 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2021,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2021-xingce.json",
+      "tags": [
+        "2021真题",
+        "统考",
+        "120题",
+        "含28图"
+      ],
+      "sourceNote": "提取自历年真题库 2021/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2021-shenlun-a",
+      "title": "2021年公务员多省联考《申论》题（辽宁A卷）",
+      "shortTitle": "2021 申论·A类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2021,
+      "examType": "A类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2021-shenlun-a.json",
+      "tags": [
+        "2021真题",
+        "A类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2021/申论-A类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2021-shenlun-b",
+      "title": "2021年公务员多省联考《申论》题（辽宁B卷）",
+      "shortTitle": "2021 申论·B类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2021,
+      "examType": "B类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2021-shenlun-b.json",
+      "tags": [
+        "2021真题",
+        "B类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2021/申论-B类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2020-xingce",
+      "title": "2020年辽宁省公务员录用考试《行测》试题（网友回忆版）",
+      "shortTitle": "2020 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2020,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2020-xingce.json",
+      "tags": [
+        "2020真题",
+        "统考",
+        "120题",
+        "含21图"
+      ],
+      "sourceNote": "提取自历年真题库 2020/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2020-shenlun-a",
+      "title": "2020年0822公务员多省联考《申论》题（辽宁A卷）",
+      "shortTitle": "2020 申论·A类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2020,
+      "examType": "A类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2020-shenlun-a.json",
+      "tags": [
+        "2020真题",
+        "A类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2020/申论-A类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2020-shenlun-b",
+      "title": "2020年0822公务员多省联考《申论》题（辽宁B卷）",
+      "shortTitle": "2020 申论·B类",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2020,
+      "examType": "B类",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2020-shenlun-b.json",
+      "tags": [
+        "2020真题",
+        "B类",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2020/申论-B类.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2019-xingce",
+      "title": "2019年辽宁省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2019 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2019,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2019-xingce.json",
+      "tags": [
+        "2019真题",
+        "统考",
+        "120题",
+        "含24图"
+      ],
+      "sourceNote": "提取自历年真题库 2019/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2019-shenlun",
+      "title": "2019年辽宁省公考《申论》题",
+      "shortTitle": "2019 辽宁申论",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2019,
+      "examType": "统考",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2019-shenlun.json",
+      "tags": [
+        "2019真题",
+        "统考",
+        "6材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2019/申论-统考.md（6篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2018-xingce",
+      "title": "2018年辽宁省公务员录用考试《行测》题（网友回忆版）",
+      "shortTitle": "2018 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2018,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2018-xingce.json",
+      "tags": [
+        "2018真题",
+        "统考",
+        "120题",
+        "含15图"
+      ],
+      "sourceNote": "提取自历年真题库 2018/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2018-shenlun",
+      "title": "2018年辽宁省公考《申论》题",
+      "shortTitle": "2018 辽宁申论",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2018,
+      "examType": "统考",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2018-shenlun.json",
+      "tags": [
+        "2018真题",
+        "统考",
+        "5材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2018/申论-统考.md（5篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2017-xingce-gongan",
+      "title": "2017年辽宁省公安机关及省属监狱系统考试录用公务员（人民警察）考试《行测》题",
+      "shortTitle": "2017 行测·公安",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2017,
+      "examType": "公安",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2017-xingce-gongan.json",
+      "tags": [
+        "2017真题",
+        "公安",
+        "120题",
+        "含12图"
+      ],
+      "sourceNote": "提取自历年真题库 2017/行测-公安.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2017-shenlun-gongan",
+      "title": "2017年辽宁公安招警考试《申论》题",
+      "shortTitle": "2017 申论·公安",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2017,
+      "examType": "公安",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2017-shenlun-gongan.json",
+      "tags": [
+        "2017真题",
+        "公安",
+        "6材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2017/申论-公安.md（6篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2016-xingce",
+      "title": "2016年423联考《行测》题（辽宁卷）",
+      "shortTitle": "2016 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2016,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2016-xingce.json",
+      "tags": [
+        "2016真题",
+        "统考",
+        "120题",
+        "含21图"
+      ],
+      "sourceNote": "提取自历年真题库 2016/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2016-shenlun",
+      "title": "2016年公务员多省联考《申论》题（辽宁卷）",
+      "shortTitle": "2016 辽宁申论",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2016,
+      "examType": "统考",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2016-shenlun.json",
+      "tags": [
+        "2016真题",
+        "统考",
+        "7材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2016/申论-统考.md（7篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2015-xingce",
+      "title": "2015年425联考《行测》题（辽宁卷）",
+      "shortTitle": "2015 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2015,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2015-xingce.json",
+      "tags": [
+        "2015真题",
+        "统考",
+        "120题",
+        "含14图"
+      ],
+      "sourceNote": "提取自历年真题库 2015/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2015-xingce-xuandiao",
+      "title": "2015年辽宁省选调生招录考试 行政职业能力测验试卷(精选)",
+      "shortTitle": "2015 行测·选调",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2015,
+      "examType": "选调",
+      "questionCount": 92,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2015-xingce-xuandiao.json",
+      "tags": [
+        "2015真题",
+        "选调",
+        "92题",
+        "含9图"
+      ],
+      "sourceNote": "提取自历年真题库 2015/行测-选调.md（5大模块、92题、3篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2015-shenlun",
+      "title": "2015年公务员多省联考《申论》题（辽宁卷）",
+      "shortTitle": "2015 辽宁申论",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2015,
+      "examType": "统考",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2015-shenlun.json",
+      "tags": [
+        "2015真题",
+        "统考",
+        "7材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2015/申论-统考.md（7篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2014-xingce",
+      "title": "2014年412联考《行测》题（辽宁卷）",
+      "shortTitle": "2014 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2014,
+      "examType": "统考",
+      "questionCount": 120,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2014-xingce.json",
+      "tags": [
+        "2014真题",
+        "统考",
+        "120题",
+        "含18图"
+      ],
+      "sourceNote": "提取自历年真题库 2014/行测-统考.md（5大模块、120题、4篇资料分析材料，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2014-shenlun",
+      "title": "2014年公务员多省联考《申论》题（辽宁卷）",
+      "shortTitle": "2014 辽宁申论",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2014,
+      "examType": "统考",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2014-shenlun.json",
+      "tags": [
+        "2014真题",
+        "统考",
+        "4材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2014/申论-统考.md（4篇给定材料、4道大题，分值 15/20/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2013-shenlun",
+      "title": "2013年公务员多省联考《申论》题（辽宁卷）",
+      "shortTitle": "2013 辽宁申论",
+      "subject": "shenlun",
+      "province": "辽宁",
+      "year": 2013,
+      "examType": "统考",
+      "questionCount": 4,
+      "durationMinutes": 150,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2013-shenlun.json",
+      "tags": [
+        "2013真题",
+        "统考",
+        "7材料4大题",
+        "含参考答案"
+      ],
+      "sourceNote": "提取自历年真题库 2013/申论-统考.md（7篇给定材料、4道大题，分值 20/15/25/40，附参考答案与解析）"
+    },
+    {
+      "id": "ln-2008-xingce",
+      "title": "2008年辽宁省公务员录用考试《行测》题",
+      "shortTitle": "2008 辽宁行测",
+      "subject": "xingce",
+      "province": "辽宁",
+      "year": 2008,
+      "examType": "统考",
+      "questionCount": 130,
+      "durationMinutes": 120,
+      "totalScore": 100,
+      "file": "data/provinces/liaoning/papers/ln-2008-xingce.json",
+      "tags": [
+        "2008真题",
+        "统考",
+        "130题",
+        "含17图"
+      ],
+      "sourceNote": "提取自历年真题库 2008/行测-统考.md（5大模块、130题、6篇资料分析材料，附参考答案与解析）"
+    }
+  ]
+}
