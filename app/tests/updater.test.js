@@ -89,6 +89,10 @@ abcdef123456 MinKaoAssistant_v1.4.0_Android.apk
   assert.ok(!summary.includes('abcdef123456'));
   assert.ok(!summary.includes('SHA-256'));
   assert.ok(!summary.includes('全端下载页'));
+
+  const renamedBody = `## 省考小助手 v1.5.0\n\n支持按省在线下载离线题库包\n`;
+  const renamedSummary = summarizeReleaseNotes(renamedBody, 4);
+  assert.equal(renamedSummary, '支持按省在线下载离线题库包');
 });
 
 test('checkForAppUpdate 覆盖有新版本、已是最新、HTTP 403 限流与网络异常', async () => {

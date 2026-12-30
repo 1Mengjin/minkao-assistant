@@ -24,6 +24,7 @@ import {
   getProvinceDefaultCity,
   getProvinceScoreRule,
   getProvinceModuleWeights,
+  getProvincePackMeta,
   matchesProvincePaper,
 } from '../src/core/provinces.js';
 import { validateProvincesIndex, validateKaoqingData } from '../src/core/schema.js';
@@ -88,6 +89,9 @@ test('真实 app/public/data/provinces.json 通过 validateProvincesIndex 校验
   assert.equal(fj.dataPaths.trends, 'data/fujian/exam_trends.json');
   assert.equal(fj.dataPaths.papersIndex, 'data/papers/index.json');
   assert.equal(fj.dataPaths.banksIndex, 'data/banks/index.json');
+  assert.equal(fj.dataPaths.packManifest, 'data/provinces/fujian/pack-manifest.json');
+  assert.ok(getProvincePackMeta(fj)?.version);
+  assert.equal(resolveProvinceDataUrl(fj, 'packManifest'), './data/provinces/fujian/pack-manifest.json');
   assert.equal(fj.cities.length, 11);
 
   // 验证已注册的辽宁省份及其真实数据包与诚实能力标记
@@ -101,6 +105,8 @@ test('真实 app/public/data/provinces.json 通过 validateProvincesIndex 校验
   assert.equal(ln.capabilities.hasBanks, false);
   assert.equal(resolveProvinceDataUrl(ln, 'kaoqing'), './data/provinces/liaoning/kaoqing.json');
   assert.equal(resolveProvinceDataUrl(ln, 'trends'), null);
+  assert.equal(resolveProvinceDataUrl(ln, 'packManifest'), null);
+  assert.equal(getProvincePackMeta(ln), null);
 
   const lnKaoqingPath = path.join(DATA_PUBLIC_DIR, ln.dataPaths.kaoqing);
   assert.ok(fs.existsSync(lnKaoqingPath), `缺失辽宁考情文件: ${lnKaoqingPath}`);

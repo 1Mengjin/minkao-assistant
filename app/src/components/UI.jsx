@@ -1,5 +1,61 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  hydrateRichHtmlAssets,
+  isPackAssetPath,
+  resolvePackAssetUrl,
+} from '../core/dataLoader.js';
+import { isSlimClientBundle } from '../core/packManager.js';
 import { IconAlert, IconClose, IconFile, IconRefresh } from './Icons.jsx';
+
+const PackAssetContext = createContext({
+  baseUrl: '',
+  packRevision: 0,
+  hasInstalledPack: false,
+});
+
+export function PackAssetProvider({ baseUrl = '', packRevision = 0, hasInstalledPack = false, children }) {
+  return (
+    <PackAssetContext.Provider value={{ baseUrl, packRevision, hasInstalledPack }}>
+      {children}
+    </PackAssetContext.Provider>
+  );
+}
+
+export function PackImage({ src, alt = '', ...props }) {
+  const { baseUrl, packRevision, hasInstalledPack } = useContext(PackAssetContext);
+  const isManaged = isPackAssetPath(src);
+  const needsAsyncWait = isManaged && (isSlimClientBundle() || hasInstalledPack);
+
+  const [resolvedSrc, setResolvedSrc] = useState(() => (needsAsyncWait ? '' : src || ''));
+
+  useEffect(() => {
+    if (!src) {
+      setResolvedSrc('');
+      return undefined;
+    }
+    if (!isManaged) {
+      setResolvedSrc(src);
+      return undefined;
+    }
+    if (!isSlimClientBundle() && !hasInstalledPack) {
+      setResolvedSrc(src);
+      return undefined;
+    }
+
+    let cancelled = false;
+    resolvePackAssetUrl(src, { baseUrl }).then((nextUrl) => {
+      if (!cancelled) {
+        setResolvedSrc(nextUrl || src);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [src, isManaged, baseUrl, packRevision, hasInstalledPack]);
+
+  if (!resolvedSrc) return null;
+  return <img src={resolvedSrc} alt={alt} {...props} />;
+}
 
 export function SegmentedTabs({ options, value, onChange, ariaLabel = '切换标签' }) {
   const containerRef = useRef(null);
@@ -315,10 +371,39 @@ export function markdownOrHtmlToHtml(raw, { inline = false } = {}) {
 }
 
 export function RichContent({ content, className = '', inline = false }) {
-  if (!content || !String(content).trim()) return null;
-  const html = markdownOrHtmlToHtml(content, { inline });
+  const { baseUrl, packRevision, hasInstalledPack } = useContext(PackAssetContext);
+  const rawHtml = !content || !String(content).trim() ? '' : markdownOrHtmlToHtml(content, { inline });
+  const hasPackAssets = Boolean(rawHtml && rawHtml.includes('assets/'));
+  const shouldHydrate = hasPackAssets && (isSlimClientBundle() || hasInstalledPack);
+
+  const [hydratedHtml, setHydratedHtml] = useState(() => (shouldHydrate ? '' : rawHtml));
+
+  useEffect(() => {
+    if (!rawHtml) {
+      setHydratedHtml('');
+      return undefined;
+    }
+    if (!shouldHydrate) {
+      setHydratedHtml(rawHtml);
+      return undefined;
+    }
+    let cancelled = false;
+    hydrateRichHtmlAssets(rawHtml, { baseUrl }).then((nextHtml) => {
+      if (!cancelled) {
+        setHydratedHtml(nextHtml || rawHtml);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rawHtml, shouldHydrate, baseUrl, packRevision]);
+
+  if (!rawHtml) return null;
+  const outputHtml = shouldHydrate ? hydratedHtml : rawHtml;
+  if (!outputHtml) return null;
+
   if (inline) {
-    return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+    return <span className={className} dangerouslySetInnerHTML={{ __html: outputHtml }} />;
   }
-  return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div className={className} dangerouslySetInnerHTML={{ __html: outputHtml }} />;
 }

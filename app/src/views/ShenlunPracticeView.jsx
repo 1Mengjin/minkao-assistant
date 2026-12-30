@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { exportShenlunMarkdown } from '../core/analytics.js';
 import { gradeShenlunWithAI, validateByokConfig } from '../core/byok.js';
 import {
+  PackImage,
   RichContent,
   SegmentedTabs,
   downloadTextFile,
@@ -51,7 +52,7 @@ function HighlightedParagraph({ text, highlights = [], onRemoveHighlight }) {
     if (imgOnlyMd) {
       return (
         <figure className="material-figure">
-          <img src={imgOnlyMd[2]} alt={imgOnlyMd[1] || '给定材料配图'} loading="lazy" />
+          <PackImage src={imgOnlyMd[2]} alt={imgOnlyMd[1] || '给定材料配图'} loading="lazy" />
         </figure>
       );
     }
@@ -746,7 +747,7 @@ export function ShenlunPracticeView({
                             <div className="question-figures" style={{ margin: '4px 0 0' }}>
                               {activeTask.analysisImgs.filter(Boolean).map((src, idx) => (
                                 <figure key={`${src}-${idx}`} className="question-figure">
-                                  <img src={src} alt={`${activeTaskLabel} 解析配图 ${idx + 1}`} loading="lazy" />
+                                  <PackImage src={src} alt={`${activeTaskLabel} 解析配图 ${idx + 1}`} loading="lazy" />
                                 </figure>
                               ))}
                             </div>
@@ -1006,7 +1007,7 @@ export function ShenlunPracticeView({
                             <div className="question-figures" style={{ margin: '4px 0 0' }}>
                               {activeTask.analysisImgs.filter(Boolean).map((src, idx) => (
                                 <figure key={`${src}-${idx}`} className="question-figure">
-                                  <img src={src} alt={`${activeTaskLabel} 解析配图 ${idx + 1}`} loading="lazy" />
+                                  <PackImage src={src} alt={`${activeTaskLabel} 解析配图 ${idx + 1}`} loading="lazy" />
                                 </figure>
                               ))}
                             </div>

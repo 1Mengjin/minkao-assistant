@@ -10,7 +10,17 @@ import {
   testConnection,
   validateByokConfig,
 } from '../core/byok.js';
-import { getProvinceCities, hasProvinceCapability } from '../core/provinces.js';
+import {
+  getProvinceCities,
+  getProvincePackMeta,
+  hasProvinceCapability,
+  resolveProvinceDataPath,
+} from '../core/provinces.js';
+import {
+  DEFAULT_PACK_BASE_URL,
+  formatBytes,
+  isSlimClientBundle,
+} from '../core/packManager.js';
 import {
   buildDownloadPageUrl,
   getAppRepo,
@@ -36,6 +46,14 @@ export function SettingsView({
   provinces = [],
   kaoqingData = null,
   onSelectProvince,
+  installedPacks = {},
+  packDownloads = {},
+  packUpdates = {},
+  packChecking = {},
+  onDownloadPack,
+  onCancelPackDownload,
+  onCheckPackUpdate,
+  onDeletePack,
   storageBackend,
   storageStatus,
   localSync,
@@ -53,6 +71,8 @@ export function SettingsView({
 }) {
   const byok = settings?.byok || {};
   const ui = settings?.ui || {};
+  const syncSettings = settings?.sync || {};
+  const slimBundle = isSlimClientBundle();
   const resolvedVersion = appVersion || getAppVersion();
   const resolvedRuntime = clientRuntime || getClientRuntime();
   const runtimeLabel = getClientRuntimeLabel(resolvedRuntime);
@@ -683,6 +703,151 @@ export function SettingsView({
             <IconTrash size={15} />
             重置全部数据
           </button>
+        </div>
+
+        {/* 子区块：各省离线题库包（细线清单，无框套框） */}
+        <div className="subsection stack-md">
+          <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <strong style={{ fontSize: 14 }}>各省题库包</strong>
+            {slimBundle && <span className="meta-text">瘦身客户端 · 按需在线 / 可下载离线</span>}
+          </div>
+
+          <div className="ledger-list">
+            {provinces.map((prov) => {
+              const hasManifest = Boolean(resolveProvinceDataPath(prov, 'packManifest'));
+              const packMeta = getProvincePackMeta(prov);
+              const installed = installedPacks[prov.id] || null;
+              const dl = packDownloads[prov.id] || null;
+              const updateInfo = packUpdates[prov.id] || null;
+              const checking = Boolean(packChecking[prov.id]);
+              const isDownloading = dl?.status === 'downloading';
+              const prog = dl?.progress || null;
+              const hasUpdate = Boolean(updateInfo?.ok && updateInfo?.hasUpdate);
+
+              return (
+                <div key={prov.id} className="ledger-row pack-row">
+                  <div className="pack-row-info">
+                    <div className="pack-row-title">
+                      <span style={{ fontSize: 14, fontWeight: 600 }}>{prov.name}</span>
+                      {installed && !isDownloading && (
+                        <span className="badge badge-success">已离线</span>
+                      )}
+                      {hasUpdate && !isDownloading && (
+                        <span className="badge badge-accent">可更新</span>
+                      )}
+                    </div>
+
+                    {isDownloading && prog ? (
+                      <div className="pack-progress-wrap">
+                        <div className="progress-track">
+                          <div
+                            className="progress-fill"
+                            style={{ width: `${Math.max(2, Math.min(100, prog.percent || 0))}%` }}
+                          />
+                        </div>
+                        <span className="meta-text tabular">
+                          {prog.phase === 'manifest'
+                            ? '读取题库清单…'
+                            : `${prog.percent || 0}% · ${prog.completedFiles || 0}/${prog.totalFiles || 0} 文件 · ${formatBytes(prog.loadedBytes || 0)}${prog.totalBytes ? ` / ${formatBytes(prog.totalBytes)}` : ''}`}
+                        </span>
+                      </div>
+                    ) : !hasManifest ? (
+                      <span className="meta-text">暂未收录内置题库</span>
+                    ) : installed ? (
+                      <span className="meta-text tabular">
+                        版本 {installed.version} · {formatBytes(installed.totalBytes)}
+                        {installed.totalFiles ? ` · ${installed.totalFiles} 文件` : ''}
+                      </span>
+                    ) : (
+                      <span className="meta-text tabular">
+                        在线按需
+                        {packMeta?.paperCount ? ` · ${packMeta.paperCount} 套卷` : ''}
+                        {packMeta?.totalBytes ? ` · 约 ${formatBytes(packMeta.totalBytes)}` : ''}
+                      </span>
+                    )}
+                  </div>
+
+                  {hasManifest && (
+                    <div className="row-wrap" style={{ gap: 6 }}>
+                      {isDownloading ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => onCancelPackDownload?.(prov.id)}
+                        >
+                          取消
+                        </button>
+                      ) : installed ? (
+                        <>
+                          {hasUpdate ? (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => onDownloadPack?.(prov)}
+                            >
+                              <IconDownload size={13} />
+                              更新离线包
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={checking}
+                              onClick={() => onCheckPackUpdate?.(prov)}
+                            >
+                              {checking ? <span className="spinner" /> : <IconRefresh size={13} />}
+                              检查更新
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ color: 'var(--text-secondary)' }}
+                            onClick={() => onDeletePack?.(prov)}
+                          >
+                            清理缓存
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${slimBundle ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => onDownloadPack?.(prov)}
+                        >
+                          <IconDownload size={13} />
+                          下载离线包
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="field" style={{ maxWidth: 540 }}>
+            <div className="field-label">
+              <label htmlFor="pack-base-url">自定义题库源地址（可选镜像）</label>
+              {syncSettings.packBaseUrl && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ height: 22, padding: '0 6px' }}
+                  onClick={() => onUpdateSettings({ sync: { packBaseUrl: '' } })}
+                >
+                  恢复默认
+                </button>
+              )}
+            </div>
+            <input
+              id="pack-base-url"
+              type="url"
+              className="input"
+              placeholder={DEFAULT_PACK_BASE_URL}
+              value={syncSettings.packBaseUrl || ''}
+              onChange={(e) => onUpdateSettings({ sync: { packBaseUrl: e.target.value } })}
+            />
+          </div>
         </div>
 
         {/* 子区块：自动落盘本地 JSON 文件（分割线隔离，无内嵌边框盒） */}

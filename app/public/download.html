@@ -7,11 +7,11 @@
     <meta name="minkao-repo" content="" />
     <meta
       name="description"
-      content="闽考小助手全端下载中心：一键下载 Windows 桌面版（EXE）、Android 手机版（APK），或免安装直接使用网页/PWA 版。"
+      content="省考小助手全端下载中心：一键下载 Windows 桌面版（EXE）、Android 手机版（APK），或免安装直接使用网页/PWA 版。"
     />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-    <title>下载中心 · 闽考小助手</title>
+    <title>下载中心 · 省考小助手</title>
     <style>
       :root {
         --bg-canvas: #faf9f6;
@@ -244,13 +244,13 @@
       .card {
         background: var(--bg-surface);
         border: 1px solid var(--border-default);
-        border-radius: 16px;
+        border-radius: 10px;
         padding: 22px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
         gap: 18px;
-        transition: border-color 180ms var(--ease), transform 180ms var(--ease);
+        transition: border-color 180ms var(--ease);
       }
 
       .card:hover {
@@ -259,7 +259,6 @@
 
       .card.is-recommended {
         border-color: var(--primary-border);
-        box-shadow: 0 1px 0 rgba(31, 78, 95, 0.06);
       }
 
       .card-head {
@@ -285,8 +284,8 @@
       .badge {
         display: inline-flex;
         align-items: center;
-        padding: 3px 9px;
-        border-radius: 999px;
+        padding: 2px 8px;
+        border-radius: 4px;
         font-size: 11.5px;
         font-weight: 560;
         border: 1px solid var(--border-default);
@@ -442,15 +441,14 @@
 
       .skeleton {
         height: 40px;
-        border-radius: 10px;
-        background: linear-gradient(90deg, var(--bg-subtle) 25%, #e8e5dc 50%, var(--bg-subtle) 75%);
-        background-size: 200% 100%;
-        animation: shimmer 1.3s infinite linear;
+        border-radius: 7px;
+        background: var(--bg-subtle);
+        animation: pulse 1.3s infinite ease-in-out;
       }
 
-      @keyframes shimmer {
-        0% { background-position: 200% 0; }
-        100% { background-position: -200% 0; }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 1; }
       }
 
       .notes-panel {
@@ -504,8 +502,8 @@
     <header class="topbar">
       <div class="topbar-inner">
         <a class="brand" href="./">
-          <img src="./icon.svg" alt="闽考小助手图标" />
-          <span>闽考小助手</span>
+          <img src="./icon.svg" alt="省考小助手图标" />
+          <span>省考小助手</span>
         </a>
         <div class="topbar-actions">
           <button type="button" id="copy-link-btn" class="btn btn-secondary btn-sm">
@@ -524,7 +522,7 @@
         </div>
         <h1>选择适合你设备的客户端</h1>
         <p>
-          同一套内核，题库与界面分离、支持多格式自主导卷、2026 福建考情分差定位与 BYOK 申论 AI 批改。桌面 EXE 与安卓 APK 原生客户端已内置直连引擎，免配置代理即可调用 DeepSeek 等大模型。
+          支持多省考情选岗、按省在线下载离线题库包、多格式自主导卷与 BYOK 申论 AI 批改。桌面 EXE 与安卓 APK 原生客户端已内置直连引擎，安装包轻量，打开即按需拉取或一键缓存本省题库。
         </p>
         <div class="hero-meta" id="hero-meta">
           <span id="detected-device">当前设备识别中…</span>
@@ -562,12 +560,12 @@
             </div>
             <h2 class="card-title">Windows 桌面端 (.exe)</h2>
             <p class="card-desc">
-              基于 Tauri 2 构建，安装包轻量（约 5–10MB），适合长时间伏案模考与申论打字批改。
+              基于 Tauri 2 构建的轻量化安装包，按需在线加载或按省下载离线题库包，适合伏案模考与申论批改。
             </p>
             <ul class="feature-list">
               <li>内置原生 HTTP 请求，BYOK 直连 DeepSeek / 通义千问免跨域代理</li>
-              <li>提供向导安装版（带桌面快捷方式）与免安装绿色便携版</li>
-              <li>全部试卷与错题数据本地存储，离线随时刷题</li>
+              <li>提供向导安装版与免安装绿色便携版，支持本地文件自动落盘备份</li>
+              <li>按省下载离线题库包后断网可刷，题库更新无需重装客户端</li>
             </ul>
           </div>
           <div class="card-actions" id="actions-windows">
@@ -589,12 +587,12 @@
             </div>
             <h2 class="card-title">Android 手机端 (.apk)</h2>
             <p class="card-desc">
-              基于 Capacitor 原生容器，单手沉浸刷题排版，碎片时间随手练行测与复盘错题本。
+              基于 Capacitor 原生容器，瘦身安装包按需加载或离线缓存本省题库，单手沉浸刷题与复盘。
             </p>
             <ul class="feature-list">
               <li>开启原生 CapacitorHttp，手机端同样免 CORS 直连 AI 批改</li>
-              <li>底部悬浮答题卡、单题静默计时，交卷即出福建选岗定位</li>
-              <li>支持微信/浏览器直接下载安装，若提示风险选「继续安装」即可</li>
+              <li>底部悬浮答题卡、单题静默计时，交卷即出各省选岗定位</li>
+              <li>支持浏览器直接下载安装，按省管理离线题库与随时清理缓存</li>
             </ul>
           </div>
           <div class="card-actions" id="actions-android">
@@ -643,7 +641,7 @@
       </details>
 
       <footer class="footer">
-        <span>闽考小助手 · 开源轻量福建省考备考工具（数据纯本地保存）</span>
+        <span>省考小助手 · 开源轻量多省公务员备考工具（数据纯本地保存）</span>
         <span>如遇 Windows SmartScreen「未知发布者」提示，点「更多信息 → 仍要运行」即可</span>
       </footer>
     </main>

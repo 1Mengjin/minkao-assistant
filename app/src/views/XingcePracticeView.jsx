@@ -6,6 +6,7 @@ import {
 import { normalizeAnswer } from '../core/schema.js';
 import {
   Modal,
+  PackImage,
   RichContent,
   downloadTextFile,
   formatDuration,
@@ -925,7 +926,7 @@ export function XingcePracticeView({
                     <div className="question-figures" style={{ margin: '8px 0 0' }}>
                       {matImgs.map((src, idx) => (
                         <figure key={`${src}-${idx}`} className="question-figure">
-                          <img src={src} alt={`${currentMaterial.title || '材料'}配图 ${idx + 1}`} loading="lazy" />
+                          <PackImage src={src} alt={`${currentMaterial.title || '材料'}配图 ${idx + 1}`} loading="lazy" />
                         </figure>
                       ))}
                     </div>
@@ -944,14 +945,14 @@ export function XingcePracticeView({
             {/* 图形推理 / 资料分析配图（兼容单图 img 与多图 imgs[]） */}
             {currentImages.length === 1 && (
               <figure className="question-figure">
-                <img src={currentImages[0]} alt={`第 ${currentQuestion.id} 题配图`} loading="lazy" />
+                <PackImage src={currentImages[0]} alt={`第 ${currentQuestion.id} 题配图`} loading="lazy" />
               </figure>
             )}
             {currentImages.length > 1 && (
               <div className="question-figures">
                 {currentImages.map((src, idx) => (
                   <figure key={`${src}-${idx}`} className="question-figure">
-                    <img src={src} alt={`第 ${currentQuestion.id} 题配图 ${idx + 1}`} loading="lazy" />
+                    <PackImage src={src} alt={`第 ${currentQuestion.id} 题配图 ${idx + 1}`} loading="lazy" />
                   </figure>
                 ))}
               </div>
@@ -1041,7 +1042,7 @@ export function XingcePracticeView({
                   <div className="question-figures" style={{ margin: '6px 0 0' }}>
                     {currentQuestion.analysisImgs.filter(Boolean).map((src, idx) => (
                       <figure key={`${src}-${idx}`} className="question-figure">
-                        <img src={src} alt={`第 ${currentQuestion.id} 题解析配图 ${idx + 1}`} loading="lazy" />
+                        <PackImage src={src} alt={`第 ${currentQuestion.id} 题解析配图 ${idx + 1}`} loading="lazy" />
                       </figure>
                     ))}
                   </div>

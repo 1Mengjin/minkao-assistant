@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     desktopDir: '', // 桌面端自选同步目录（空 = 应用默认数据目录）
     desktopAutoSync: true, // 桌面端自动落盘本地 JSON 文件
     includeApiKeyInSync: false, // 自动落盘是否包含 API Key 明文
+    packBaseUrl: '', // 自定义远端题库包镜像基址（空 = 默认官方托管源）
   }),
 });
 

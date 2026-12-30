@@ -1296,6 +1296,44 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+/* 各省离线题库包管理清单（细线排布，无框套框） */
+.pack-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 13px 2px;
+}
+
+.pack-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 200px;
+  flex: 1;
+}
+
+.pack-row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pack-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 340px;
+}
+
+.pack-inline-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* 响应式适配 */
 @media (max-width: 960px) {
   .topic-studio-grid {

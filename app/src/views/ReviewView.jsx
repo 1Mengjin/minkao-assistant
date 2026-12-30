@@ -3,6 +3,7 @@ import { DEFAULT_FJ_SECTIONS } from '../core/schema.js';
 import { ModuleAbilityBars, ScoreTrendChart } from '../components/Charts.jsx';
 import {
   EmptyState,
+  PackImage,
   RichContent,
   SegmentedTabs,
   formatDateTime,
@@ -380,7 +381,7 @@ export function ReviewView({
                         <div className="question-figures" style={{ margin: '4px 0' }}>
                           {imageList.map((src, idx) => (
                             <figure key={`${src}-${idx}`} className="question-figure">
-                              <img src={src} alt={`第 ${item.qid} 题配图 ${idx + 1}`} loading="lazy" />
+                              <PackImage src={src} alt={`第 ${item.qid} 题配图 ${idx + 1}`} loading="lazy" />
                             </figure>
                           ))}
                         </div>
@@ -440,7 +441,7 @@ export function ReviewView({
                           <div className="question-figures" style={{ margin: '6px 0 0' }}>
                             {snap.analysisImgs.filter(Boolean).map((src, idx) => (
                               <figure key={`${src}-${idx}`} className="question-figure">
-                                <img
+                                <PackImage
                                   src={src}
                                   alt={`第 ${item.qid} 题解析配图 ${idx + 1}`}
                                   loading="lazy"

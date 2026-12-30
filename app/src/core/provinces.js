@@ -135,7 +135,9 @@ export const DEFAULT_FUJIAN_PROVINCE = Object.freeze({
     trends: 'data/fujian/exam_trends.json',
     papersIndex: 'data/papers/index.json',
     banksIndex: 'data/banks/index.json',
+    packManifest: 'data/provinces/fujian/pack-manifest.json',
   }),
+  packMeta: null,
 });
 
 export const DEFAULT_PROVINCES_INDEX = Object.freeze({
@@ -239,6 +241,23 @@ export function resolveDataUrl(filePath, basePrefix = './') {
   return `${normalizedPrefix}${raw.replace(/^\/+/, '')}`;
 }
 
+function normalizePackMeta(rawMeta) {
+  if (!rawMeta || typeof rawMeta !== 'object' || Array.isArray(rawMeta)) return null;
+  const version = toNonEmptyString(rawMeta.version);
+  if (!version) return null;
+  const totalFiles = toFiniteNumber(rawMeta.totalFiles, 0);
+  const totalBytes = toFiniteNumber(rawMeta.totalBytes, 0);
+  const paperCount = toFiniteNumber(rawMeta.paperCount, 0);
+  const assetCount = toFiniteNumber(rawMeta.assetCount, 0);
+  return {
+    version,
+    totalFiles: totalFiles >= 0 ? Math.round(totalFiles) : 0,
+    totalBytes: totalBytes >= 0 ? Math.round(totalBytes) : 0,
+    paperCount: paperCount >= 0 ? Math.round(paperCount) : 0,
+    assetCount: assetCount >= 0 ? Math.round(assetCount) : 0,
+  };
+}
+
 /**
  * 规范化单个省份注册条目；非法条目返回 null
  * @param {unknown} raw
@@ -264,6 +283,7 @@ export function normalizeProvinceEntry(raw) {
     trends: toNonEmptyString(rawPaths.trends, null) || null,
     papersIndex: toNonEmptyString(rawPaths.papersIndex, null) || null,
     banksIndex: toNonEmptyString(rawPaths.banksIndex, null) || null,
+    packManifest: toNonEmptyString(rawPaths.packManifest, null) || null,
   };
 
   const rawCaps = raw.capabilities && typeof raw.capabilities === 'object' ? raw.capabilities : {};
@@ -273,6 +293,11 @@ export function normalizeProvinceEntry(raw) {
     hasPapers: Boolean(rawCaps.hasPapers && dataPaths.papersIndex),
     hasBanks: Boolean(rawCaps.hasBanks && dataPaths.banksIndex),
   };
+
+  const hasPack = capabilities.hasPapers || capabilities.hasBanks;
+  if (!hasPack) {
+    dataPaths.packManifest = null;
+  }
 
   return {
     id,
@@ -284,6 +309,7 @@ export function normalizeProvinceEntry(raw) {
     scoreRule: normalizeScoreRule(raw.scoreRule),
     capabilities,
     dataPaths,
+    packMeta: hasPack ? normalizePackMeta(raw.packMeta) : null,
   };
 }
 
@@ -430,19 +456,38 @@ export function hasProvinceCapability(province, capabilityKey) {
 /**
  * 按省份配置解析相对数据路径（未启用对应能力时默认返回 null）
  * @param {ProvinceConfig | null | undefined} province
- * @param {'kaoqing' | 'trends' | 'papersIndex' | 'banksIndex'} dataKey
+ * @param {'kaoqing' | 'trends' | 'papersIndex' | 'banksIndex' | 'packManifest'} dataKey
  * @param {{ respectCapability?: boolean }} [options]
  * @returns {string | null}
  */
 export function resolveProvinceDataPath(province, dataKey, options = {}) {
   if (!province || typeof province !== 'object') return null;
   const respectCapability = options.respectCapability !== false;
-  const capKey = CAPABILITY_BY_DATA_KEY[dataKey];
-  if (respectCapability && capKey && !province.capabilities?.[capKey]) {
-    return null;
+  if (respectCapability) {
+    if (dataKey === 'packManifest') {
+      if (!province.capabilities?.hasPapers && !province.capabilities?.hasBanks) {
+        return null;
+      }
+    } else {
+      const capKey = CAPABILITY_BY_DATA_KEY[dataKey];
+      if (capKey && !province.capabilities?.[capKey]) {
+        return null;
+      }
+    }
   }
   const relPath = toNonEmptyString(province.dataPaths?.[dataKey]);
   return relPath || null;
+}
+
+/**
+ * 获取省份离线题库包摘要元数据（无题库时返回 null）
+ * @param {ProvinceConfig | null | undefined} province
+ * @returns {{ version: string, totalFiles: number, totalBytes: number, paperCount: number, assetCount: number } | null}
+ */
+export function getProvincePackMeta(province) {
+  if (!province || typeof province !== 'object') return null;
+  if (!province.capabilities?.hasPapers && !province.capabilities?.hasBanks) return null;
+  return normalizePackMeta(province.packMeta);
 }
 
 /**

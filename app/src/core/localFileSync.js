@@ -174,7 +174,7 @@ export async function writeWebFileHandleText(handle, content) {
 
 const WEB_PICKER_TYPES = [
   {
-    description: '闽考小助手备份文件',
+    description: '省考小助手备份文件',
     accept: { 'application/json': ['.json'] },
   },
 ];

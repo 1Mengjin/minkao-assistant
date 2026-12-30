@@ -151,7 +151,7 @@ export function summarizeReleaseNotes(body, maxLines = 6) {
     .map((line) => line.trim())
     .filter((line) => {
       if (!line) return false;
-      if (/^#{1,6}\s*(SHA-256|安装包说明|推荐使用方式|闽考小助手)/i.test(line)) return false;
+      if (/^#{1,6}\s*(SHA-256|安装包说明|推荐使用方式|闽考小助手|省考小助手)/i.test(line)) return false;
       if (/^[-*]\s*\*\*?(全端下载页|免安装网页版)/i.test(line)) return false;
       if (/^[-*]\s*`?\*-[^`]+`?[:：]/.test(line)) return false;
       return true;

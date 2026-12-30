@@ -349,7 +349,7 @@ test('onDataChange 在写操作后触发，importAllBackup(silentSync) 不触发
 test('settings.sync 默认值、合并保存，备份不含同步目录且导入时保留本机同步设置', async () => {
   const store = createStorage({ forceMemory: true });
   const defaults = await store.getSettings();
-  assert.deepEqual(defaults.sync, { desktopDir: '', desktopAutoSync: true, includeApiKeyInSync: false });
+  assert.deepEqual(defaults.sync, { desktopDir: '', desktopAutoSync: true, includeApiKeyInSync: false, packBaseUrl: '' });
 
   await store.saveSettings({ sync: { desktopDir: 'D:/netdisk/minkao' } });
   const after = await store.getSettings();

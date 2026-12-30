@@ -249,10 +249,22 @@ def upsert_province_entry(
     replaced = False
     for idx, existing in enumerate(provinces):
         if str(existing.get("id") or "").strip().lower() == pid:
+            # 保留已生成的离线题库清单路径与 packMeta（若新条目未显式指定）
+            existing_paths = existing.get("dataPaths") or {}
+            new_paths = dict(entry_copy.get("dataPaths") or {})
+            if "packManifest" not in new_paths:
+                new_paths["packManifest"] = existing_paths.get("packManifest")
+            entry_copy["dataPaths"] = new_paths
+            if "packMeta" not in entry_copy:
+                entry_copy["packMeta"] = existing.get("packMeta")
             provinces[idx] = entry_copy
             replaced = True
             break
     if not replaced:
+        new_paths = dict(entry_copy.get("dataPaths") or {})
+        new_paths.setdefault("packManifest", None)
+        entry_copy["dataPaths"] = new_paths
+        entry_copy.setdefault("packMeta", None)
         provinces.append(entry_copy)
 
     reg["version"] = str(reg.get("version") or "1.0")

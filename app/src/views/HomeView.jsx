@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DEFAULT_XINGCE_SECTIONS } from '../core/schema.js';
-import { hasProvinceCapability } from '../core/provinces.js';
+import {
+  getProvincePackMeta,
+  hasProvinceCapability,
+  resolveProvinceDataPath,
+} from '../core/provinces.js';
+import { formatBytes, isSlimClientBundle } from '../core/packManager.js';
 import {
   EmptyState,
   ErrorState,
@@ -14,6 +19,7 @@ import {
   IconChevronDown,
   IconClock,
   IconCompass,
+  IconDownload,
   IconLayers,
   IconPlus,
   IconRefresh,
@@ -88,6 +94,10 @@ export function HomeView({
   startingTopic,
   openingPaperId,
   canResumeDraft,
+  installedPack = null,
+  packDownload = null,
+  onDownloadPack,
+  onCancelPackDownload,
   onRetryLoad,
   onRetryBanks,
   onOpenPaper,
@@ -100,6 +110,11 @@ export function HomeView({
   const provinceName = activeProvince?.shortName || '当前省份';
   const hasBuiltInBanks = hasProvinceCapability(activeProvince, 'hasBanks');
   const hasBuiltInPapers = hasProvinceCapability(activeProvince, 'hasPapers');
+  const hasPackManifest = Boolean(resolveProvinceDataPath(activeProvince, 'packManifest'));
+  const packMeta = getProvincePackMeta(activeProvince);
+  const isDownloadingPack = packDownload?.status === 'downloading';
+  const showHomePackAction =
+    hasPackManifest && !installedPack && (isSlimClientBundle() || isDownloadingPack);
   const fallbackPracticeProvince = useMemo(
     () => provinces.find((p) => p.id !== activeProvince?.id && hasProvinceCapability(p, 'hasPapers')),
     [provinces, activeProvince?.id]
@@ -424,6 +439,33 @@ export function HomeView({
               <span className="meta-text">{activeProvince.examSystem}</span>
             )}
           </div>
+          {showHomePackAction && (
+            <div className="pack-inline-action">
+              {isDownloadingPack ? (
+                <>
+                  <span className="meta-text tabular">
+                    离线缓存 {packDownload?.progress?.percent || 0}%
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={onCancelPackDownload}
+                  >
+                    取消
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={onDownloadPack}
+                >
+                  <IconDownload size={14} />
+                  下载离线包{packMeta?.totalBytes ? `（${formatBytes(packMeta.totalBytes)}）` : ''}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {draftSummary && (

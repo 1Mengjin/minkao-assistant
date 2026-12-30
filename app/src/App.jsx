@@ -23,13 +23,21 @@ import {
 } from './core/storage.js';
 import {
   DEFAULT_PROVINCES_INDEX,
+  PROVINCES_INDEX_PATH,
   hasProvinceCapability,
   listProvinces,
-  loadProvincesIndex,
+  normalizeProvincesIndex,
   resolveActiveProvince,
-  resolveDataUrl,
-  resolveProvinceDataUrl,
+  resolveProvinceDataPath,
 } from './core/provinces.js';
+import { loadProvinceJson } from './core/dataLoader.js';
+import {
+  checkPackUpdate,
+  deleteProvincePack,
+  downloadProvincePack,
+  formatBytes,
+  listInstalledPacks,
+} from './core/packManager.js';
 import { createLocalFileSync } from './core/localFileSync.js';
 import { buildTopicPracticePaper } from './core/training.js';
 import {
@@ -46,7 +54,7 @@ import { ReviewView } from './views/ReviewView.jsx';
 import { KaoqingView } from './views/KaoqingView.jsx';
 import { SettingsView } from './views/SettingsView.jsx';
 import { PaperImportModal } from './components/PaperImportModal.jsx';
-import { ToastStack } from './components/UI.jsx';
+import { PackAssetProvider, ToastStack } from './components/UI.jsx';
 import {
   IconBook,
   IconChart,
@@ -58,12 +66,23 @@ import {
 // 本地文件自动落盘同步控制器（桌面端自动写 JSON / 浏览器绑定本地文件）
 const localFileSync = createLocalFileSync({ storage });
 
+function indexInstalledPacks(list) {
+  const map = {};
+  for (const item of list || []) {
+    if (item?.provinceId) {
+      map[item.provinceId] = item;
+    }
+  }
+  return map;
+}
+
 export function App() {
   const [activeTab, setActiveTab] = useState('practice');
   const [importOpen, setImportOpen] = useState(false);
 
   // 多省注册索引状态
   const [provincesIndex, setProvincesIndex] = useState(DEFAULT_PROVINCES_INDEX);
+  const [settingsReady, setSettingsReady] = useState(false);
 
   // 按省隔离的题库、专项题库、考情与考频数据映射（彻底杜绝跨省切换时旧省数据残留）
   const [papersByProvince, setPapersByProvince] = useState({});
@@ -79,6 +98,14 @@ export function App() {
   const [trendsByProvince, setTrendsByProvince] = useState({});
   const [trendsLoadState, setTrendsLoadState] = useState({ provinceId: null, loading: false, error: '' });
 
+  // 按省离线题库包状态（已安装元数据 / 下载进度 / 更新检查 / 资产版本号）
+  const [installedPacks, setInstalledPacks] = useState({});
+  const [packDownloads, setPackDownloads] = useState({});
+  const [packUpdates, setPackUpdates] = useState({});
+  const [packChecking, setPackChecking] = useState({});
+  const [packRevision, setPackRevision] = useState(0);
+  const packAbortMapRef = useRef(new Map());
+
   // 本地持久化状态
   const [customPapers, setCustomPapers] = useState([]);
   const [attempts, setAttempts] = useState([]);
@@ -92,7 +119,7 @@ export function App() {
   // 从诊断报告带入考情页的临时分数
   const [kaoqingScoreOverride, setKaoqingScoreOverride] = useState(null);
 
-  // 轻提示队列与按省数据缓存
+  // 轻提示队列与按省内存缓存
   const [toasts, setToasts] = useState([]);
   const paperCacheRef = useRef(new Map());
   const bankCacheRef = useRef(new Map());
@@ -116,7 +143,10 @@ export function App() {
   }));
   const [localSyncState, setLocalSyncState] = useState(() => localFileSync.getState());
 
-  // 当前生效省份与全量注册省份列表
+  // 当前生效省份、远端源地址与全量注册省份列表
+  const rawPackBaseUrl = String(settings?.sync?.packBaseUrl || '').trim();
+  const packBaseUrl = /^https?:\/\/[^/\s]+/i.test(rawPackBaseUrl) ? rawPackBaseUrl : '';
+  const hasAnyInstalledPack = useMemo(() => Object.keys(installedPacks).length > 0, [installedPacks]);
   const provinces = useMemo(() => listProvinces(provincesIndex), [provincesIndex]);
   const activeProvince = useMemo(
     () => resolveActiveProvince(provincesIndex, settings?.ui?.provinceId),
@@ -181,6 +211,15 @@ export function App() {
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3200);
+  }, []);
+
+  const refreshInstalledPacks = useCallback(async () => {
+    try {
+      const list = await listInstalledPacks();
+      setInstalledPacks(indexInstalledPacks(list));
+    } catch {
+      // 降级忽略
+    }
   }, []);
 
   const handleCheckUpdate = useCallback(
@@ -266,102 +305,150 @@ export function App() {
     setAttempts(atts);
     setWrongQuestions(wb);
     setSettings(cfg);
+    return cfg;
   }, []);
 
-  // 启动时加载多省注册表与本地存储
+  // 启动时加载本地状态与已安装离线题库包元数据
   useEffect(() => {
     let cancelled = false;
-    refreshLocalState();
-    loadProvincesIndex().then((res) => {
-      if (!cancelled && res?.index) {
-        setProvincesIndex(res.index);
-      }
+    Promise.all([refreshLocalState(), refreshInstalledPacks()]).finally(() => {
+      if (!cancelled) setSettingsReady(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [refreshLocalState]);
+  }, [refreshLocalState, refreshInstalledPacks]);
 
-  // 按省份加载内置试卷索引
-  const loadPaperIndex = useCallback(async (province = activeProvince, { force = false } = {}) => {
-    const pid = province.id;
-    const url = resolveProvinceDataUrl(province, 'papersIndex');
-    if (!url || !hasProvinceCapability(province, 'hasPapers')) {
-      setPapersByProvince((prev) => (prev[pid] ? prev : { ...prev, [pid]: [] }));
-      if (activeProvinceIdRef.current === pid) {
-        setPapersLoadState({ provinceId: pid, loading: false, error: '' });
-      }
+  // 加载多省注册表（统一走 dataLoader，支持本地与远端源回退）
+  useEffect(() => {
+    if (!settingsReady) return undefined;
+    let cancelled = false;
+    loadProvinceJson(PROVINCES_INDEX_PATH, { baseUrl: packBaseUrl })
+      .then((raw) => {
+        if (!cancelled) {
+          setProvincesIndex(normalizeProvincesIndex(raw));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProvincesIndex((prev) => prev || DEFAULT_PROVINCES_INDEX);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsReady, packBaseUrl]);
+
+  // 自定义远端源地址变更时清理内存重资产缓存，立即使用新源
+  const prevPackBaseUrlRef = useRef(null);
+  useEffect(() => {
+    if (!settingsReady) return;
+    if (prevPackBaseUrlRef.current === null) {
+      prevPackBaseUrlRef.current = packBaseUrl;
       return;
     }
-    if (!force && papersIndexCacheRef.current.has(pid)) {
-      const cached = papersIndexCacheRef.current.get(pid);
-      setPapersByProvince((prev) => (prev[pid] === cached ? prev : { ...prev, [pid]: cached }));
-      if (activeProvinceIdRef.current === pid) {
-        setPapersLoadState({ provinceId: pid, loading: false, error: '' });
-      }
-      return;
+    if (prevPackBaseUrlRef.current !== packBaseUrl) {
+      prevPackBaseUrlRef.current = packBaseUrl;
+      papersIndexCacheRef.current.clear();
+      banksIndexCacheRef.current.clear();
+      paperCacheRef.current.clear();
+      bankCacheRef.current.clear();
+      setPapersByProvince({});
+      setBanksByProvince({});
+      setPackRevision((r) => r + 1);
     }
-    setPapersLoadState({ provinceId: pid, loading: true, error: '' });
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      const papers = Array.isArray(json.papers) ? json.papers : [];
-      papersIndexCacheRef.current.set(pid, papers);
-      setPapersByProvince((prev) => ({ ...prev, [pid]: papers }));
-      if (activeProvinceIdRef.current === pid) {
-        setPapersLoadState({ provinceId: pid, loading: false, error: '' });
+  }, [settingsReady, packBaseUrl]);
+
+  // 按省份加载内置试卷索引（统一走 dataLoader：离线包优先 → 本地 → 远端回退）
+  const loadPaperIndex = useCallback(
+    async (province = activeProvince, { force = false } = {}) => {
+      const pid = province.id;
+      const relPath = resolveProvinceDataPath(province, 'papersIndex');
+      if (!relPath || !hasProvinceCapability(province, 'hasPapers')) {
+        setPapersByProvince((prev) => (prev[pid] ? prev : { ...prev, [pid]: [] }));
+        if (activeProvinceIdRef.current === pid) {
+          setPapersLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+        return;
       }
-    } catch (err) {
-      if (activeProvinceIdRef.current === pid) {
-        setPapersLoadState({
+      if (!force && papersIndexCacheRef.current.has(pid)) {
+        const cached = papersIndexCacheRef.current.get(pid);
+        setPapersByProvince((prev) => (prev[pid] === cached ? prev : { ...prev, [pid]: cached }));
+        if (activeProvinceIdRef.current === pid) {
+          setPapersLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+        return;
+      }
+      setPapersLoadState({ provinceId: pid, loading: true, error: '' });
+      try {
+        const json = await loadProvinceJson(relPath, {
           provinceId: pid,
-          loading: false,
-          error: `无法读取${province.shortName}试卷索引（${err.message}）`,
+          baseUrl: packBaseUrl,
         });
+        const papers = Array.isArray(json?.papers) ? json.papers : [];
+        papersIndexCacheRef.current.set(pid, papers);
+        setPapersByProvince((prev) => ({ ...prev, [pid]: papers }));
+        if (activeProvinceIdRef.current === pid) {
+          setPapersLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+      } catch (err) {
+        if (activeProvinceIdRef.current === pid) {
+          setPapersLoadState({
+            provinceId: pid,
+            loading: false,
+            error: `无法读取${province.shortName}试卷索引（${err.message}）`,
+          });
+        }
       }
-    }
-  }, [activeProvince]);
+    },
+    [activeProvince, packBaseUrl]
+  );
 
   // 按省份加载跨年题型专项题库索引
-  const loadBanksIndex = useCallback(async (province = activeProvince, { force = false } = {}) => {
-    const pid = province.id;
-    const url = resolveProvinceDataUrl(province, 'banksIndex');
-    if (!url || !hasProvinceCapability(province, 'hasBanks')) {
-      setBanksByProvince((prev) => (Object.prototype.hasOwnProperty.call(prev, pid) ? prev : { ...prev, [pid]: null }));
-      if (activeProvinceIdRef.current === pid) {
-        setBanksLoadState({ provinceId: pid, loading: false, error: '' });
+  const loadBanksIndex = useCallback(
+    async (province = activeProvince, { force = false } = {}) => {
+      const pid = province.id;
+      const relPath = resolveProvinceDataPath(province, 'banksIndex');
+      if (!relPath || !hasProvinceCapability(province, 'hasBanks')) {
+        setBanksByProvince((prev) =>
+          Object.prototype.hasOwnProperty.call(prev, pid) ? prev : { ...prev, [pid]: null }
+        );
+        if (activeProvinceIdRef.current === pid) {
+          setBanksLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+        return;
       }
-      return;
-    }
-    if (!force && banksIndexCacheRef.current.has(pid)) {
-      const cached = banksIndexCacheRef.current.get(pid);
-      setBanksByProvince((prev) => (prev[pid] === cached ? prev : { ...prev, [pid]: cached }));
-      if (activeProvinceIdRef.current === pid) {
-        setBanksLoadState({ provinceId: pid, loading: false, error: '' });
+      if (!force && banksIndexCacheRef.current.has(pid)) {
+        const cached = banksIndexCacheRef.current.get(pid);
+        setBanksByProvince((prev) => (prev[pid] === cached ? prev : { ...prev, [pid]: cached }));
+        if (activeProvinceIdRef.current === pid) {
+          setBanksLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+        return;
       }
-      return;
-    }
-    setBanksLoadState({ provinceId: pid, loading: true, error: '' });
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      banksIndexCacheRef.current.set(pid, json);
-      setBanksByProvince((prev) => ({ ...prev, [pid]: json }));
-      if (activeProvinceIdRef.current === pid) {
-        setBanksLoadState({ provinceId: pid, loading: false, error: '' });
-      }
-    } catch (err) {
-      if (activeProvinceIdRef.current === pid) {
-        setBanksLoadState({
+      setBanksLoadState({ provinceId: pid, loading: true, error: '' });
+      try {
+        const json = await loadProvinceJson(relPath, {
           provinceId: pid,
-          loading: false,
-          error: `无法读取${province.shortName}专项题库索引（${err.message}）`,
+          baseUrl: packBaseUrl,
         });
+        banksIndexCacheRef.current.set(pid, json);
+        setBanksByProvince((prev) => ({ ...prev, [pid]: json }));
+        if (activeProvinceIdRef.current === pid) {
+          setBanksLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+      } catch (err) {
+        if (activeProvinceIdRef.current === pid) {
+          setBanksLoadState({
+            provinceId: pid,
+            loading: false,
+            error: `无法读取${province.shortName}专项题库索引（${err.message}）`,
+          });
+        }
       }
-    }
-  }, [activeProvince]);
+    },
+    [activeProvince, packBaseUrl]
+  );
 
   // 按需加载并缓存模块题库
   const loadModuleBank = useCallback(
@@ -373,107 +460,122 @@ export function App() {
       }
       const modMeta = (banksIndex?.modules || []).find((m) => m.id === sectionId);
       const filePath = modMeta?.file || `data/banks/${sectionId}.json`;
-      const res = await fetch(resolveDataUrl(filePath));
-      if (!res.ok) throw new Error(`加载专项题库失败 (HTTP ${res.status})`);
-      const bankData = await res.json();
+      const bankData = await loadProvinceJson(filePath, {
+        provinceId: activeProvince.id,
+        baseUrl: packBaseUrl,
+      });
       bankCacheRef.current.set(cacheKey, bankData);
       return bankData;
     },
-    [banksIndex, activeProvince.id]
+    [banksIndex, activeProvince.id, packBaseUrl]
   );
 
   // 按省份加载考情数据
-  const loadKaoqing = useCallback(async (province = activeProvince, { force = false } = {}) => {
-    const pid = province.id;
-    const url = resolveProvinceDataUrl(province, 'kaoqing');
-    if (!url || !hasProvinceCapability(province, 'hasKaoqing')) {
-      setKaoqingByProvince((prev) => (Object.prototype.hasOwnProperty.call(prev, pid) ? prev : { ...prev, [pid]: null }));
-      if (activeProvinceIdRef.current === pid) {
-        setKaoqingLoadState({ provinceId: pid, loading: false, error: '' });
+  const loadKaoqing = useCallback(
+    async (province = activeProvince, { force = false } = {}) => {
+      const pid = province.id;
+      const relPath = resolveProvinceDataPath(province, 'kaoqing');
+      if (!relPath || !hasProvinceCapability(province, 'hasKaoqing')) {
+        setKaoqingByProvince((prev) =>
+          Object.prototype.hasOwnProperty.call(prev, pid) ? prev : { ...prev, [pid]: null }
+        );
+        if (activeProvinceIdRef.current === pid) {
+          setKaoqingLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+        return;
       }
-      return;
-    }
-    if (!force && kaoqingCacheRef.current.has(pid)) {
-      const cached = kaoqingCacheRef.current.get(pid);
-      setKaoqingByProvince((prev) => (prev[pid] === cached ? prev : { ...prev, [pid]: cached }));
-      if (activeProvinceIdRef.current === pid) {
-        setKaoqingLoadState({ provinceId: pid, loading: false, error: '' });
+      if (!force && kaoqingCacheRef.current.has(pid)) {
+        const cached = kaoqingCacheRef.current.get(pid);
+        setKaoqingByProvince((prev) => (prev[pid] === cached ? prev : { ...prev, [pid]: cached }));
+        if (activeProvinceIdRef.current === pid) {
+          setKaoqingLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+        return;
       }
-      return;
-    }
-    setKaoqingLoadState({ provinceId: pid, loading: true, error: '' });
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      kaoqingCacheRef.current.set(pid, json);
-      setKaoqingByProvince((prev) => ({ ...prev, [pid]: json }));
-      if (activeProvinceIdRef.current === pid) {
-        setKaoqingLoadState({ provinceId: pid, loading: false, error: '' });
-      }
-    } catch (err) {
-      if (activeProvinceIdRef.current === pid) {
-        setKaoqingLoadState({
+      setKaoqingLoadState({ provinceId: pid, loading: true, error: '' });
+      try {
+        const json = await loadProvinceJson(relPath, {
           provinceId: pid,
-          loading: false,
-          error: `无法读取${province.shortName}考情数据（${err.message}）`,
+          baseUrl: packBaseUrl,
         });
+        kaoqingCacheRef.current.set(pid, json);
+        setKaoqingByProvince((prev) => ({ ...prev, [pid]: json }));
+        if (activeProvinceIdRef.current === pid) {
+          setKaoqingLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+      } catch (err) {
+        if (activeProvinceIdRef.current === pid) {
+          setKaoqingLoadState({
+            provinceId: pid,
+            loading: false,
+            error: `无法读取${province.shortName}考情数据（${err.message}）`,
+          });
+        }
       }
-    }
-  }, [activeProvince]);
+    },
+    [activeProvince, packBaseUrl]
+  );
 
   // 按省份加载命题与考频数据
-  const loadExamTrends = useCallback(async (province = activeProvince, { force = false } = {}) => {
-    const pid = province.id;
-    const url = resolveProvinceDataUrl(province, 'trends');
-    if (!url || !hasProvinceCapability(province, 'hasTrends')) {
-      setTrendsByProvince((prev) => (Object.prototype.hasOwnProperty.call(prev, pid) ? prev : { ...prev, [pid]: null }));
-      if (activeProvinceIdRef.current === pid) {
-        setTrendsLoadState({ provinceId: pid, loading: false, error: '' });
+  const loadExamTrends = useCallback(
+    async (province = activeProvince, { force = false } = {}) => {
+      const pid = province.id;
+      const relPath = resolveProvinceDataPath(province, 'trends');
+      if (!relPath || !hasProvinceCapability(province, 'hasTrends')) {
+        setTrendsByProvince((prev) =>
+          Object.prototype.hasOwnProperty.call(prev, pid) ? prev : { ...prev, [pid]: null }
+        );
+        if (activeProvinceIdRef.current === pid) {
+          setTrendsLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+        return;
       }
-      return;
-    }
-    if (!force && trendsCacheRef.current.has(pid)) {
-      const cached = trendsCacheRef.current.get(pid);
-      setTrendsByProvince((prev) => (prev[pid] === cached ? prev : { ...prev, [pid]: cached }));
-      if (activeProvinceIdRef.current === pid) {
-        setTrendsLoadState({ provinceId: pid, loading: false, error: '' });
+      if (!force && trendsCacheRef.current.has(pid)) {
+        const cached = trendsCacheRef.current.get(pid);
+        setTrendsByProvince((prev) => (prev[pid] === cached ? prev : { ...prev, [pid]: cached }));
+        if (activeProvinceIdRef.current === pid) {
+          setTrendsLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+        return;
       }
-      return;
-    }
-    setTrendsLoadState({ provinceId: pid, loading: true, error: '' });
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      trendsCacheRef.current.set(pid, json);
-      setTrendsByProvince((prev) => ({ ...prev, [pid]: json }));
-      if (activeProvinceIdRef.current === pid) {
-        setTrendsLoadState({ provinceId: pid, loading: false, error: '' });
-      }
-    } catch (err) {
-      if (activeProvinceIdRef.current === pid) {
-        setTrendsLoadState({
+      setTrendsLoadState({ provinceId: pid, loading: true, error: '' });
+      try {
+        const json = await loadProvinceJson(relPath, {
           provinceId: pid,
-          loading: false,
-          error: `无法读取${province.shortName}命题考频数据（${err.message}）`,
+          baseUrl: packBaseUrl,
         });
+        trendsCacheRef.current.set(pid, json);
+        setTrendsByProvince((prev) => ({ ...prev, [pid]: json }));
+        if (activeProvinceIdRef.current === pid) {
+          setTrendsLoadState({ provinceId: pid, loading: false, error: '' });
+        }
+      } catch (err) {
+        if (activeProvinceIdRef.current === pid) {
+          setTrendsLoadState({
+            provinceId: pid,
+            loading: false,
+            error: `无法读取${province.shortName}命题考频数据（${err.message}）`,
+          });
+        }
       }
-    }
-  }, [activeProvince]);
+    },
+    [activeProvince, packBaseUrl]
+  );
 
-  // 省份切换时同步加载该省题库与专项索引（考情与考频在进入考情页时按需加载或缓存命中）
+  // 省份或数据源就绪后加载该省题库与专项索引
   useEffect(() => {
+    if (!settingsReady) return;
     loadPaperIndex(activeProvince);
     loadBanksIndex(activeProvince);
-  }, [activeProvince, loadPaperIndex, loadBanksIndex]);
+  }, [settingsReady, activeProvince, loadPaperIndex, loadBanksIndex]);
 
   useEffect(() => {
+    if (!settingsReady) return;
     if (activeTab === 'kaoqing') {
       loadKaoqing(activeProvince);
       loadExamTrends(activeProvince);
     }
-  }, [activeTab, activeProvince, loadKaoqing, loadExamTrends]);
+  }, [settingsReady, activeTab, activeProvince, loadKaoqing, loadExamTrends]);
 
   // 存储引擎状态订阅 + 主动申请浏览器持久化存储
   useEffect(() => {
@@ -503,6 +605,20 @@ export function App() {
     }
   }, [localSyncState.lastRestoredAt, refreshLocalState]);
 
+  // 卸载时中止仍在进行的离线包下载
+  useEffect(() => {
+    return () => {
+      for (const ctrl of packAbortMapRef.current.values()) {
+        try {
+          ctrl.abort();
+        } catch {
+          // ignore
+        }
+      }
+      packAbortMapRef.current.clear();
+    };
+  }, []);
+
   const handleUpdateSettings = useCallback(async (partial) => {
     const next = await saveSettings(partial);
     setSettings(next);
@@ -526,24 +642,159 @@ export function App() {
     [activeProvince.id, provinces, handleUpdateSettings, notify]
   );
 
-  // 获取完整试卷内容（支持内置 JSON 与自导试卷）
-  const resolveFullPaper = useCallback(async (paperMeta) => {
-    if (!paperMeta) return null;
-    if (Array.isArray(paperMeta.questions) || Array.isArray(paperMeta.tasks)) {
-      return paperMeta;
+  // 下载或更新指定省份的离线题库包
+  const handleDownloadPack = useCallback(
+    async (province) => {
+      if (!province?.id) return;
+      const pid = province.id;
+      if (packAbortMapRef.current.has(pid)) return;
+
+      const controller = new AbortController();
+      packAbortMapRef.current.set(pid, controller);
+      setPackDownloads((prev) => ({
+        ...prev,
+        [pid]: {
+          status: 'downloading',
+          progress: {
+            phase: 'manifest',
+            completedFiles: 0,
+            totalFiles: province.packMeta?.totalFiles || 0,
+            loadedBytes: 0,
+            totalBytes: province.packMeta?.totalBytes || 0,
+            percent: 0,
+          },
+        },
+      }));
+
+      try {
+        const res = await downloadProvincePack(province, {
+          baseUrl: packBaseUrl,
+          concurrency: 4,
+          retries: 2,
+          signal: controller.signal,
+          onProgress: (progress) => {
+            setPackDownloads((prev) => ({
+              ...prev,
+              [pid]: { status: 'downloading', progress },
+            }));
+          },
+        });
+
+        if (res.ok) {
+          await refreshInstalledPacks();
+          papersIndexCacheRef.current.delete(pid);
+          banksIndexCacheRef.current.delete(pid);
+          paperCacheRef.current.clear();
+          bankCacheRef.current.clear();
+          setPackUpdates((prev) => {
+            const next = { ...prev };
+            delete next[pid];
+            return next;
+          });
+          setPackRevision((r) => r + 1);
+          if (activeProvinceIdRef.current === pid) {
+            loadPaperIndex(province, { force: true });
+            loadBanksIndex(province, { force: true });
+          }
+          notify(
+            `已离线缓存${province.shortName}题库包（${formatBytes(res.totalBytes)}）`,
+            'success'
+          );
+        } else if (res.cancelled) {
+          notify(`已取消${province.shortName}离线包下载`, 'info');
+        } else {
+          notify(res.error || `${province.shortName}离线包下载失败`, 'error');
+        }
+      } catch (err) {
+        notify(err?.message || `${province.shortName}离线包下载失败`, 'error');
+      } finally {
+        packAbortMapRef.current.delete(pid);
+        setPackDownloads((prev) => {
+          const next = { ...prev };
+          delete next[pid];
+          return next;
+        });
+      }
+    },
+    [packBaseUrl, refreshInstalledPacks, loadPaperIndex, loadBanksIndex, notify]
+  );
+
+  const handleCancelPackDownload = useCallback((provinceId) => {
+    const ctrl = packAbortMapRef.current.get(provinceId);
+    if (ctrl) {
+      ctrl.abort();
     }
-    if (paperCacheRef.current.has(paperMeta.id)) {
-      return paperCacheRef.current.get(paperMeta.id);
-    }
-    if (!paperMeta.file) {
-      throw new Error('试卷缺少数据文件路径');
-    }
-    const res = await fetch(resolveDataUrl(paperMeta.file));
-    if (!res.ok) throw new Error(`加载试卷失败 (HTTP ${res.status})`);
-    const fullPaper = await res.json();
-    paperCacheRef.current.set(paperMeta.id, fullPaper);
-    return fullPaper;
   }, []);
+
+  const handleCheckPackUpdate = useCallback(
+    async (province) => {
+      if (!province?.id) return;
+      const pid = province.id;
+      setPackChecking((prev) => ({ ...prev, [pid]: true }));
+      try {
+        const res = await checkPackUpdate(province, { baseUrl: packBaseUrl });
+        setPackUpdates((prev) => ({ ...prev, [pid]: res }));
+        if (!res.ok) {
+          notify(res.error || `检查${province.shortName}题库更新失败`, 'error');
+        } else if (res.hasUpdate) {
+          notify(`发现${province.shortName}题库新版本（${res.remoteVersion}）`, 'info');
+        } else {
+          notify(`${province.shortName}离线题库已是最新`, 'success');
+        }
+      } finally {
+        setPackChecking((prev) => ({ ...prev, [pid]: false }));
+      }
+    },
+    [packBaseUrl, notify]
+  );
+
+  const handleDeletePack = useCallback(
+    async (province) => {
+      if (!province?.id) return;
+      const pid = province.id;
+      try {
+        await deleteProvincePack(pid);
+        await refreshInstalledPacks();
+        papersIndexCacheRef.current.delete(pid);
+        banksIndexCacheRef.current.delete(pid);
+        paperCacheRef.current.clear();
+        bankCacheRef.current.clear();
+        setPackUpdates((prev) => {
+          const next = { ...prev };
+          delete next[pid];
+          return next;
+        });
+        setPackRevision((r) => r + 1);
+        notify(`已清理${province.shortName}离线题库缓存`, 'info');
+      } catch (err) {
+        notify(err?.message || '清理离线缓存失败', 'error');
+      }
+    },
+    [refreshInstalledPacks, notify]
+  );
+
+  // 获取完整试卷内容（支持内置 JSON 通过 dataLoader 离线/在线按需读取，以及自导试卷）
+  const resolveFullPaper = useCallback(
+    async (paperMeta) => {
+      if (!paperMeta) return null;
+      if (Array.isArray(paperMeta.questions) || Array.isArray(paperMeta.tasks)) {
+        return paperMeta;
+      }
+      if (paperCacheRef.current.has(paperMeta.id)) {
+        return paperCacheRef.current.get(paperMeta.id);
+      }
+      if (!paperMeta.file) {
+        throw new Error('试卷缺少数据文件路径');
+      }
+      const fullPaper = await loadProvinceJson(paperMeta.file, {
+        provinceId: activeProvince.id,
+        baseUrl: packBaseUrl,
+      });
+      paperCacheRef.current.set(paperMeta.id, fullPaper);
+      return fullPaper;
+    },
+    [activeProvince.id, packBaseUrl]
+  );
 
   const handleOpenPaper = useCallback(
     async (paperMeta, explicitDraft = null) => {
@@ -642,7 +893,11 @@ export function App() {
       if (builtInPapers.some((p) => p.id === draft.paperId)) return true;
       if (customPapers.some((p) => p.id === draft.paperId)) return true;
       if (virtualPaperCacheRef.current.has(draft.paperId)) return true;
-      if (draft.mode === 'topic' && draft.topicConfig?.sectionId && hasProvinceCapability(activeProvince, 'hasBanks')) {
+      if (
+        draft.mode === 'topic' &&
+        draft.topicConfig?.sectionId &&
+        hasProvinceCapability(activeProvince, 'hasBanks')
+      ) {
         return true;
       }
       return false;
@@ -786,48 +1041,47 @@ export function App() {
     return found ? found.totalScore : null;
   }, [attempts]);
 
-  // 沉浸刷题模式：隐藏主壳上下导航，释放全部注意力
-  if (activeSession?.paper) {
-    const isShenlun = activeSession.paper.subject === 'shenlun';
-    const sessionKey = `${activeSession.paper.id}_${activeSession.draft?.id || 'fresh'}`;
-    return (
-      <>
-        {isShenlun ? (
-          <ShenlunPracticeView
-            key={sessionKey}
-            paper={activeSession.paper}
-            initialDraft={activeSession.draft}
-            settings={settings}
-            onSaveDraft={handleSaveDraft}
-            onSubmitPaper={handleSubmitPaper}
-            onExit={handleExitPractice}
-            onGoSettings={async () => {
-              setActiveSession(null);
-              setActiveTab('settings');
-              await refreshLocalState();
-            }}
-            onNotify={notify}
-          />
-        ) : (
-          <XingcePracticeView
-            key={sessionKey}
-            paper={activeSession.paper}
-            initialDraft={activeSession.draft}
-            settings={settings}
-            onSaveDraft={handleSaveDraft}
-            onSubmitPaper={handleSubmitPaper}
-            onExit={handleExitPractice}
-            onRestartTopic={handleRestartTopic}
-            onJumpToKaoqing={handleJumpToKaoqing}
-            onNotify={notify}
-          />
-        )}
-        <ToastStack toasts={toasts} />
-      </>
-    );
-  }
-
-  return (
+  const content = activeSession?.paper ? (
+    (() => {
+      const isShenlun = activeSession.paper.subject === 'shenlun';
+      const sessionKey = `${activeSession.paper.id}_${activeSession.draft?.id || 'fresh'}`;
+      return (
+        <>
+          {isShenlun ? (
+            <ShenlunPracticeView
+              key={sessionKey}
+              paper={activeSession.paper}
+              initialDraft={activeSession.draft}
+              settings={settings}
+              onSaveDraft={handleSaveDraft}
+              onSubmitPaper={handleSubmitPaper}
+              onExit={handleExitPractice}
+              onGoSettings={async () => {
+                setActiveSession(null);
+                setActiveTab('settings');
+                await refreshLocalState();
+              }}
+              onNotify={notify}
+            />
+          ) : (
+            <XingcePracticeView
+              key={sessionKey}
+              paper={activeSession.paper}
+              initialDraft={activeSession.draft}
+              settings={settings}
+              onSaveDraft={handleSaveDraft}
+              onSubmitPaper={handleSubmitPaper}
+              onExit={handleExitPractice}
+              onRestartTopic={handleRestartTopic}
+              onJumpToKaoqing={handleJumpToKaoqing}
+              onNotify={notify}
+            />
+          )}
+          <ToastStack toasts={toasts} />
+        </>
+      );
+    })()
+  ) : (
     <div className="app-shell">
       {/* 顶部极简导航栏 + 省份快捷切换 */}
       <header className="top-nav">
@@ -980,6 +1234,10 @@ export function App() {
             startingTopic={startingTopic}
             openingPaperId={openingPaperId}
             canResumeDraft={canResumeDraft}
+            installedPack={installedPacks[activeProvince.id] || null}
+            packDownload={packDownloads[activeProvince.id] || null}
+            onDownloadPack={() => handleDownloadPack(activeProvince)}
+            onCancelPackDownload={() => handleCancelPackDownload(activeProvince.id)}
             onRetryLoad={() => loadPaperIndex(activeProvince, { force: true })}
             onRetryBanks={() => loadBanksIndex(activeProvince, { force: true })}
             onOpenPaper={handleOpenPaper}
@@ -1034,6 +1292,14 @@ export function App() {
             provinces={provinces}
             kaoqingData={kaoqingData}
             onSelectProvince={handleSelectProvince}
+            installedPacks={installedPacks}
+            packDownloads={packDownloads}
+            packUpdates={packUpdates}
+            packChecking={packChecking}
+            onDownloadPack={handleDownloadPack}
+            onCancelPackDownload={handleCancelPackDownload}
+            onCheckPackUpdate={handleCheckPackUpdate}
+            onDeletePack={handleDeletePack}
             storageBackend={storageStatus.backend === 'indexeddb' ? 'IndexedDB（持久化）' : '内存降级'}
             storageStatus={storageStatus}
             localSync={localFileSync}
@@ -1088,6 +1354,16 @@ export function App() {
 
       <ToastStack toasts={toasts} />
     </div>
+  );
+
+  return (
+    <PackAssetProvider
+      baseUrl={packBaseUrl}
+      packRevision={packRevision}
+      hasInstalledPack={hasAnyInstalledPack}
+    >
+      {content}
+    </PackAssetProvider>
   );
 }
 

@@ -426,6 +426,21 @@ def validate_provinces_index() -> dict:
                     f"省份 {pid} 声明 {cap_k}=false 但 dataPaths.{path_k} 非空: {rel_path}"
                 )
 
+        has_pack_content = bool(caps.get("hasPapers") or caps.get("hasBanks"))
+        manifest_rel = paths.get("packManifest")
+        pack_meta = item.get("packMeta")
+        if has_pack_content:
+            assert isinstance(manifest_rel, str) and manifest_rel.strip(), (
+                f"省份 {pid} 具备题库能力但缺少 dataPaths.packManifest"
+            )
+            assert (PUBLIC_DIR / manifest_rel).exists(), f"省份 {pid} 清单文件不存在: {manifest_rel}"
+            assert isinstance(pack_meta, dict), f"省份 {pid} 具备题库能力但缺少 packMeta"
+            for mk in ("version", "totalFiles", "totalBytes", "paperCount", "assetCount"):
+                assert mk in pack_meta and pack_meta[mk] is not None, f"省份 {pid} packMeta 缺少 {mk}"
+        else:
+            assert manifest_rel in (None, ""), f"省份 {pid} 无内置题库但 packManifest 非空: {manifest_rel}"
+            assert pack_meta is None, f"省份 {pid} 无内置题库但 packMeta 非空"
+
     default_id = data.get("defaultProvinceId")
     assert default_id in seen_ids, f"defaultProvinceId '{default_id}' 未注册在 provinces 中"
     assert "fujian" in seen_ids, "provinces.json 必须保留默认省份 fujian"
@@ -710,6 +725,55 @@ def validate_exam_trends() -> dict:
     return data
 
 
+def validate_pack_manifest(province_entry: dict) -> dict:
+    pid = province_entry["id"]
+    rel_path = province_entry["dataPaths"]["packManifest"]
+    p = PUBLIC_DIR / rel_path
+    assert p.exists(), f"缺少题库包清单: {p}"
+    data = load_strict_json(p)
+
+    assert data.get("schemaVersion") == "1.0", f"{rel_path} schemaVersion 应为 1.0"
+    assert data.get("provinceId") == pid, f"{rel_path} provinceId 不匹配: {data.get('provinceId')}"
+    assert isinstance(data.get("version"), str) and data["version"].strip(), f"{rel_path} 缺少 version"
+    assert isinstance(data.get("generatedAt"), str) and data["generatedAt"].strip(), f"{rel_path} 缺少 generatedAt"
+
+    json_files = data.get("jsonFiles")
+    asset_files = data.get("assetFiles")
+    assert isinstance(json_files, list) and len(json_files) >= 1, f"{rel_path} jsonFiles 不能为空"
+    assert isinstance(asset_files, list), f"{rel_path} assetFiles 必须为数组"
+
+    seen_paths: set[str] = set()
+    computed_bytes = 0
+    for bucket_name, entries in (("jsonFiles", json_files), ("assetFiles", asset_files)):
+        for entry in entries:
+            ep = entry.get("path")
+            sz = entry.get("size")
+            assert isinstance(ep, str) and ep.startswith("data/"), f"{rel_path} {bucket_name} 非法路径: {ep}"
+            assert ep not in seen_paths, f"{rel_path} 存在重复文件路径: {ep}"
+            seen_paths.add(ep)
+            fs_path = PUBLIC_DIR / ep
+            assert fs_path.exists() and fs_path.is_file(), f"{rel_path} 引用的文件不存在: {fs_path}"
+            actual_sz = fs_path.stat().st_size
+            assert sz == actual_sz, f"{rel_path} 文件体积不匹配 {ep}: manifest={sz}, actual={actual_sz}"
+            computed_bytes += actual_sz
+
+    total_files = len(json_files) + len(asset_files)
+    assert data.get("totalFiles") == total_files, f"{rel_path} totalFiles 不匹配"
+    assert data.get("totalBytes") == computed_bytes, f"{rel_path} totalBytes 不匹配"
+
+    pm = province_entry.get("packMeta") or {}
+    assert pm.get("version") == data["version"], f"{pid} provinces.json packMeta.version 与清单不一致"
+    assert pm.get("totalFiles") == total_files, f"{pid} provinces.json packMeta.totalFiles 与清单不一致"
+    assert pm.get("totalBytes") == computed_bytes, f"{pid} provinces.json packMeta.totalBytes 与清单不一致"
+    assert pm.get("assetCount") == len(asset_files), f"{pid} provinces.json packMeta.assetCount 与清单不一致"
+
+    print(
+        f"[validate] {rel_path} PASS (v={data['version']}, json={len(json_files)}, "
+        f"assets={len(asset_files)}, total={computed_bytes / (1024 * 1024):.2f}MB)"
+    )
+    return data
+
+
 def main() -> None:
     provinces_index = validate_provinces_index()
     index_data = validate_index()
@@ -740,6 +804,8 @@ def main() -> None:
                 validate_exam_trends()
             else:
                 validate_generic_trends(prov)
+        if caps.get("hasPapers") or caps.get("hasBanks"):
+            validate_pack_manifest(prov)
 
     print("[validate] ALL CHECKS PASSED!")
 

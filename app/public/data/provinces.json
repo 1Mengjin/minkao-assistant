@@ -92,7 +92,15 @@
         "kaoqing": "data/fujian/kaoqing.json",
         "trends": "data/fujian/exam_trends.json",
         "papersIndex": "data/papers/index.json",
-        "banksIndex": "data/banks/index.json"
+        "banksIndex": "data/banks/index.json",
+        "packManifest": "data/provinces/fujian/pack-manifest.json"
+      },
+      "packMeta": {
+        "version": "20261230-9259d95a",
+        "totalFiles": 571,
+        "totalBytes": 40916508,
+        "paperCount": 50,
+        "assetCount": 513
       }
     },
     {
@@ -190,8 +198,10 @@
         "kaoqing": "data/provinces/liaoning/kaoqing.json",
         "trends": null,
         "papersIndex": null,
-        "banksIndex": null
-      }
+        "banksIndex": null,
+        "packManifest": null
+      },
+      "packMeta": null
     }
   ]
 }

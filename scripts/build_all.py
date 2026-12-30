@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import build_kaoqing
+import build_pack_manifests
 import build_papers
 import validate_data
 
@@ -11,6 +12,7 @@ import validate_data
 def main() -> None:
     build_papers.main()
     build_kaoqing.main(["--province", "all"])
+    build_pack_manifests.main()
     validate_data.main()
 
 

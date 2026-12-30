@@ -1,7 +1,7 @@
 [package]
 name = "minkao-assistant"
 version = "1.3.0"
-description = "闽考小助手 - 福建省考行测与申论沉浸刷题与考情分析桌面端"
+description = "省考小助手 - 多省公务员行测与申论沉浸刷题与考情分析桌面端"
 authors = ["MinKao Assistant"]
 edition = "2021"
 
