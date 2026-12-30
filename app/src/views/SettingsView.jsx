@@ -32,6 +32,7 @@ import { Modal, SegmentedTabs, downloadTextFile } from '../components/UI.jsx';
 import {
   IconAlert,
   IconCheck,
+  IconCoffee,
   IconDownload,
   IconEye,
   IconEyeOff,
@@ -67,6 +68,7 @@ export function SettingsView({
   onExportBackup,
   onImportBackup,
   onResetAllData,
+  onGoSupport,
   onNotify,
 }) {
   const byok = settings?.byok || {};
@@ -292,6 +294,16 @@ export function SettingsView({
       <div className="page-header">
         <h1 className="page-title">设置</h1>
         <div className="row-wrap">
+          {typeof onGoSupport === 'function' && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onGoSupport}
+            >
+              <IconCoffee size={14} />
+              投喂作者
+            </button>
+          )}
           <a
             href={topDownloadHref}
             target="_blank"

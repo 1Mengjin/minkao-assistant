@@ -121,7 +121,16 @@ export function SegmentedTabs({ options, value, onChange, ariaLabel = '切换标
   );
 }
 
-export function Modal({ open, onClose, title, subtitle, children, footer, large = false }) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+  footer,
+  large = false,
+  compact = false,
+}) {
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (e) => {
@@ -151,7 +160,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, large 
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`modal-panel ${large ? 'modal-panel-lg' : ''}`}>
+      <div className={`modal-panel ${large ? 'modal-panel-lg' : compact ? 'modal-panel-sm' : ''}`}>
         <div className="modal-header">
           <div>
             <h3 className="modal-title">{title}</h3>

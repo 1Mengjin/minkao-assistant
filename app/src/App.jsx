@@ -47,17 +47,26 @@ import {
   getDismissedUpdateTag,
   setDismissedUpdateTag,
 } from './core/updater.js';
+import {
+  SPONSOR_CONFIG,
+  getEnabledSponsorChannels,
+  getSponsorFabDismissed,
+  setSponsorFabDismissed,
+} from './core/sponsorConfig.js';
 import { HomeView } from './views/HomeView.jsx';
 import { XingcePracticeView } from './views/XingcePracticeView.jsx';
 import { ShenlunPracticeView } from './views/ShenlunPracticeView.jsx';
 import { ReviewView } from './views/ReviewView.jsx';
 import { KaoqingView } from './views/KaoqingView.jsx';
 import { SettingsView } from './views/SettingsView.jsx';
+import { SupportView } from './views/SupportView.jsx';
 import { PaperImportModal } from './components/PaperImportModal.jsx';
+import { SponsorFab, SponsorQuickModal } from './components/SponsorWidget.jsx';
 import { PackAssetProvider, ToastStack } from './components/UI.jsx';
 import {
   IconBook,
   IconChart,
+  IconCoffee,
   IconCompass,
   IconPlus,
   IconSettings,
@@ -79,6 +88,8 @@ function indexInstalledPacks(list) {
 export function App() {
   const [activeTab, setActiveTab] = useState('practice');
   const [importOpen, setImportOpen] = useState(false);
+  const [sponsorModalOpen, setSponsorModalOpen] = useState(false);
+  const [sponsorFabDismissed, setSponsorFabDismissedState] = useState(() => getSponsorFabDismissed());
 
   // 多省注册索引状态
   const [provincesIndex, setProvincesIndex] = useState(DEFAULT_PROVINCES_INDEX);
@@ -190,14 +201,23 @@ export function App() {
         hasProvinceCapability(activeProvince, 'hasTrends') &&
         !Object.prototype.hasOwnProperty.call(trendsByProvince, activeProvince.id);
 
-  const navItems = useMemo(
+  const enabledSponsorChannels = useMemo(() => getEnabledSponsorChannels(SPONSOR_CONFIG), []);
+
+  const desktopNavItems = useMemo(
     () => [
       { id: 'practice', label: '刷题', mobileLabel: '刷题', Icon: IconBook },
       { id: 'review', label: '复盘', mobileLabel: '复盘', Icon: IconChart },
       { id: 'kaoqing', label: `${activeProvince.shortName}考情`, mobileLabel: '考情', Icon: IconCompass },
       { id: 'settings', label: '设置', mobileLabel: '设置', Icon: IconSettings },
+      { id: 'support', label: SPONSOR_CONFIG.title, mobileLabel: SPONSOR_CONFIG.title, Icon: IconCoffee },
     ],
     [activeProvince.shortName]
+  );
+
+  // 手机端底部导航严格保持 4 Tab，不增塞第 5 项
+  const mobileNavItems = useMemo(
+    () => desktopNavItems.slice(0, 4),
+    [desktopNavItems]
   );
 
   // 桌面端顶部导航滑动指示器
@@ -249,6 +269,16 @@ export function App() {
   const handleDismissUpdate = useCallback((tag) => {
     setDismissedUpdateTag(tag);
     setDismissedUpdateTagState(tag);
+  }, []);
+
+  const handleDismissSponsorFab = useCallback(() => {
+    setSponsorFabDismissed(true);
+    setSponsorFabDismissedState(true);
+  }, []);
+
+  const handleGoSupport = useCallback(() => {
+    setActiveTab('support');
+    window.scrollTo({ top: 0 });
   }, []);
 
   // 原生客户端（EXE / APK）启动后延迟静默检查一次更新
@@ -1126,7 +1156,7 @@ export function App() {
                 }}
               />
             )}
-            {navItems.map(({ id, label, Icon }) => {
+            {desktopNavItems.map(({ id, label, Icon }) => {
               const isActive = activeTab === id;
               return (
                 <button
@@ -1317,14 +1347,17 @@ export function App() {
               return res;
             }}
             onResetAllData={handleResetAllData}
+            onGoSupport={handleGoSupport}
             onNotify={notify}
           />
         )}
+
+        {activeTab === 'support' && <SupportView />}
       </main>
 
       {/* 手机端底部固定 4 Tab 导航栏（保留安全区适配） */}
       <nav className="bottom-nav" aria-label="移动端主导航">
-        {navItems.map(({ id, mobileLabel, Icon }) => {
+        {mobileNavItems.map(({ id, mobileLabel, Icon }) => {
           const isActive = activeTab === id;
           return (
             <button
@@ -1343,6 +1376,21 @@ export function App() {
           );
         })}
       </nav>
+
+      {/* 右下角「投喂作者」快捷浮窗（独立页、收起后与沉浸刷题模式自动隐藏） */}
+      {activeTab !== 'support' && !sponsorFabDismissed && enabledSponsorChannels.length > 0 && (
+        <SponsorFab
+          onOpen={() => setSponsorModalOpen(true)}
+          onDismiss={handleDismissSponsorFab}
+        />
+      )}
+
+      {/* 快捷赞赏弹窗 */}
+      <SponsorQuickModal
+        open={sponsorModalOpen}
+        onClose={() => setSponsorModalOpen(false)}
+        onViewFullPage={handleGoSupport}
+      />
 
       {/* 导入与可视化校对弹窗 */}
       <PaperImportModal

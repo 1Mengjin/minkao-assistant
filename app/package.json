@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:client": "vite build --mode client && node scripts/slim-dist.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "test": "node --test tests/analytics.test.js tests/byok.test.js tests/parser.test.js tests/provinces.test.js tests/packManager.test.js tests/schema.test.js tests/storage.test.js tests/updater.test.js tests/localFileSync.test.js",
+    "test": "node --test tests/analytics.test.js tests/byok.test.js tests/parser.test.js tests/provinces.test.js tests/packManager.test.js tests/schema.test.js tests/sponsorConfig.test.js tests/storage.test.js tests/updater.test.js tests/localFileSync.test.js",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "cap:prepare": "node scripts/prepare-android.mjs",
