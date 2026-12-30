@@ -209,16 +209,12 @@ export function App() {
       { id: 'review', label: '复盘', mobileLabel: '复盘', Icon: IconChart },
       { id: 'kaoqing', label: `${activeProvince.shortName}考情`, mobileLabel: '考情', Icon: IconCompass },
       { id: 'settings', label: '设置', mobileLabel: '设置', Icon: IconSettings },
-      { id: 'support', label: SPONSOR_CONFIG.title, mobileLabel: SPONSOR_CONFIG.title, Icon: IconCoffee },
     ],
     [activeProvince.shortName]
   );
 
-  // 手机端底部导航严格保持 4 Tab，不增塞第 5 项
-  const mobileNavItems = useMemo(
-    () => desktopNavItems.slice(0, 4),
-    [desktopNavItems]
-  );
+  // 桌面与手机端主导航统一 4 Tab；「投喂作者」独立高亮置于顶栏右侧
+  const mobileNavItems = desktopNavItems;
 
   // 桌面端顶部导航滑动指示器
   const navListRef = useRef(null);
@@ -306,7 +302,10 @@ export function App() {
     const measure = () => {
       const btn = navBtnRefs.current[activeTab];
       const container = navListRef.current;
-      if (!btn || !container) return;
+      if (!btn || !container) {
+        setNavIndicator((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+        return;
+      }
       setNavIndicator({
         left: btn.offsetLeft,
         width: btn.offsetWidth,
@@ -1177,6 +1176,20 @@ export function App() {
           </nav>
 
           <div className="top-nav-right">
+            {enabledSponsorChannels.length > 0 && (
+              <button
+                type="button"
+                className={`btn btn-sm top-nav-sponsor-btn ${activeTab === 'support' ? 'is-active' : ''}`}
+                aria-current={activeTab === 'support' ? 'page' : undefined}
+                onClick={() => {
+                  setActiveTab('support');
+                  window.scrollTo({ top: 0 });
+                }}
+              >
+                <IconCoffee size={14} />
+                <span>{SPONSOR_CONFIG.title}</span>
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secondary btn-sm"

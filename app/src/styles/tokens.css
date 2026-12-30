@@ -45,6 +45,14 @@
   --color-danger-soft: rgba(180, 56, 56, 0.08);
   --color-danger-border: rgba(180, 56, 56, 0.26);
 
+  /* 暖琥珀 / 赭金（投喂作者专属低饱和度暖色高亮） */
+  --color-sponsor: #B45309;
+  --color-sponsor-hover: #92400E;
+  --color-sponsor-soft: rgba(180, 83, 9, 0.09);
+  --color-sponsor-soft-hover: rgba(180, 83, 9, 0.15);
+  --color-sponsor-border: rgba(180, 83, 9, 0.28);
+  --color-sponsor-border-strong: rgba(180, 83, 9, 0.44);
+
   --color-highlight: rgba(235, 198, 92, 0.34);
 
   --status-success: var(--color-success);

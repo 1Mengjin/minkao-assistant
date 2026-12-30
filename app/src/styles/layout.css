@@ -345,7 +345,8 @@
     gap: 6px;
   }
 
-  .desktop-nav-tabs {
+  .desktop-nav-tabs,
+  .top-nav-sponsor-btn {
     display: none;
   }
 
