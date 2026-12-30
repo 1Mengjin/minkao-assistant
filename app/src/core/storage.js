@@ -3,7 +3,7 @@
  * 优先使用浏览器 IndexedDB；在无 IndexedDB 环境（如 Node.js 单元测试、隐身受限环境）自动优雅降级为内存 Map。
  */
 
-import { DEFAULT_FJ_SECTIONS, normalizeAnswer } from './schema.js';
+import { DEFAULT_XINGCE_SECTIONS, normalizeAnswer } from './schema.js';
 import { shuffleArray } from './training.js';
 
 const DB_VERSION = 1;
@@ -11,7 +11,7 @@ const DEFAULT_DB_NAME = 'fj_exam_platform_db';
 const STORE_NAMES = Object.freeze(['customPapers', 'attempts', 'wrongBook', 'settings']);
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  byok: {
+  byok: Object.freeze({
     providerId: 'deepseek',
     protocol: 'openai',
     apiKey: '',
@@ -20,20 +20,21 @@ export const DEFAULT_SETTINGS = Object.freeze({
     proxyUrl: '',
     maxTokens: 16384,
     excludeKeyOnExport: true,
-  },
-  ui: {
+  }),
+  ui: Object.freeze({
+    provinceId: 'fujian', // 当前所选省份 ID（兼容旧存档自动回退 'fujian'）
     fontSize: 'md', // 'sm' | 'md' | 'lg'
     showTimer: false, // 默认静默计时，保持界面克制
     targetCity: '福州',
     targetScore: 140,
     targetScore200: 140,
     scoreScale: 200, // 200 | 100
-  },
-  sync: {
+  }),
+  sync: Object.freeze({
     desktopDir: '', // 桌面端自选同步目录（空 = 应用默认数据目录）
     desktopAutoSync: true, // 桌面端自动落盘本地 JSON 文件
     includeApiKeyInSync: false, // 自动落盘是否包含 API Key 明文
-  },
+  }),
 });
 
 function deepClone(value) {
@@ -55,21 +56,34 @@ function generateId(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function mergeSettings(raw) {
-  const src = raw && typeof raw === 'object' ? raw : {};
+function mergeSettingsSection(defaults, current, incoming) {
   return {
-    byok: {
-      ...DEFAULT_SETTINGS.byok,
-      ...(src.byok && typeof src.byok === 'object' ? src.byok : {}),
-    },
-    ui: {
-      ...DEFAULT_SETTINGS.ui,
-      ...(src.ui && typeof src.ui === 'object' ? src.ui : {}),
-    },
-    sync: {
-      ...DEFAULT_SETTINGS.sync,
-      ...(src.sync && typeof src.sync === 'object' ? src.sync : {}),
-    },
+    ...defaults,
+    ...(current && typeof current === 'object' ? current : {}),
+    ...(incoming && typeof incoming === 'object' ? incoming : {}),
+  };
+}
+
+/**
+ * 合并并规范化设置对象（保证旧存档缺少 provinceId / sync 等新字段时自动补齐默认值）
+ * @param {unknown} raw
+ * @param {object} [base]
+ */
+function mergeSettings(raw, base = null) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const prev = base && typeof base === 'object' ? base : null;
+  const ui = mergeSettingsSection(DEFAULT_SETTINGS.ui, prev?.ui, src.ui);
+
+  if (typeof ui.provinceId !== 'string' || !ui.provinceId.trim()) {
+    ui.provinceId = DEFAULT_SETTINGS.ui.provinceId;
+  } else {
+    ui.provinceId = ui.provinceId.trim().toLowerCase();
+  }
+
+  return {
+    byok: mergeSettingsSection(DEFAULT_SETTINGS.byok, prev?.byok, src.byok),
+    ui,
+    sync: mergeSettingsSection(DEFAULT_SETTINGS.sync, prev?.sync, src.sync),
   };
 }
 
@@ -818,7 +832,7 @@ export function createStorage(options = {}) {
         items = items.slice(0, limit);
       }
       // 按模块、原卷、原题号排序，保证跨年份同模块及同材料题目区间连续不交错
-      const sectionOrder = new Map(DEFAULT_FJ_SECTIONS.map((s, idx) => [s.id, idx]));
+      const sectionOrder = new Map(DEFAULT_XINGCE_SECTIONS.map((s, idx) => [s.id, idx]));
       items.sort((a, b) => {
         const oa = sectionOrder.has(a.sectionId) ? sectionOrder.get(a.sectionId) : 99;
         const ob = sectionOrder.has(b.sectionId) ? sectionOrder.get(b.sectionId) : 99;
@@ -840,7 +854,7 @@ export function createStorage(options = {}) {
       const newId = i + 1;
       const snap = item.questionSnapshot || {};
       const secId = item.sectionId || 'general';
-      const defaultSec = DEFAULT_FJ_SECTIONS.find((s) => s.id === secId);
+      const defaultSec = DEFAULT_XINGCE_SECTIONS.find((s) => s.id === secId);
 
       if (!sectionsMap.has(secId)) {
         sectionsMap.set(secId, {
@@ -943,20 +957,7 @@ export function createStorage(options = {}) {
 
   async function saveSettings(partial) {
     const current = await getSettings();
-    const next = mergeSettings({
-      byok: {
-        ...current.byok,
-        ...(partial?.byok && typeof partial.byok === 'object' ? partial.byok : {}),
-      },
-      ui: {
-        ...current.ui,
-        ...(partial?.ui && typeof partial.ui === 'object' ? partial.ui : {}),
-      },
-      sync: {
-        ...current.sync,
-        ...(partial?.sync && typeof partial.sync === 'object' ? partial.sync : {}),
-      },
-    });
+    const next = mergeSettings(partial, current);
     return runOp((d) => d.put('settings', 'app_settings', next));
   }
 

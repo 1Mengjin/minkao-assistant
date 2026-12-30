@@ -8,7 +8,9 @@ import {
 import { Modal, SegmentedTabs } from './UI.jsx';
 import { IconAlert, IconCheck, IconFile, IconUpload } from './Icons.jsx';
 
-const SAMPLE_XINGCE_TEXT = `2026年福建省考行测自测模拟卷
+function buildSampleText(provinceName = '省考') {
+  const label = provinceName ? `${provinceName}省考` : '省考';
+  return `2026年${label}行测自测模拟卷
 第一部分 政治理论
 1. 新质生产力是以科技创新为主导、实现关键性颠覆性技术突破而产生的生产力。下列关于新质生产力的表述，最准确的是：
 A. 仅存在于互联网和人工智能领域
@@ -16,22 +18,17 @@ B. 以全要素生产率大幅提升为核心标志
 C. 意味着全面放弃传统制造业
 D. 主要依靠资源要素规模扩张驱动
 
-2. 福建省深化拓展“深学争优、敢为争先、实干争效”行动，其核心导向是：
-A. 推动高质量发展与抓落实见实效
-B. 单纯压缩基层常规工作时长
-C. 取消跨部门协同考核机制
-D. 减少实体经济政策扶持力度
-
 第三部分 言语理解与表达
-3. 基层治理既需要刚性的制度规范，也需要柔性的协商共治。只有将二者有机结合，才能避免“一管就死、一放就乱”的治理困境。这段文字意在强调：
+2. 基层治理既需要刚性的制度规范，也需要柔性的协商共治。只有将二者有机结合，才能避免“一管就死、一放就乱”的治理困境。这段文字意在强调：
 A. 基层治理应以柔性协商完全替代制度规范
 B. 刚柔并济是破解基层治理困境的关键
 C. 制度规范往往会导致治理僵化
 D. 基层治理的核心难题是资源不足
 
-参考答案：1.B 2.A 3.B`;
+参考答案：1.B 2.B`;
+}
 
-export function PaperImportModal({ open, onClose, onSavePaper }) {
+export function PaperImportModal({ open, onClose, onSavePaper, provinceName = '' }) {
   const fileInputRef = useRef(null);
   const [rawText, setRawText] = useState('');
   const [subjectHint, setSubjectHint] = useState('auto');
@@ -75,22 +72,18 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
     setShowAnswerBox(false);
   };
 
-  const handleClose = () => {
-    onClose();
-  };
-
   const handleFile = async (file) => {
     if (!file) return;
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
     if (ext === 'pdf') {
       setFileHint(
-        `已检测到 PDF 文件「${file.name}」。纯离线环境未内置大型 PDF 解析引擎，建议在 PDF 阅读器中全选复制文本并直接粘贴到下方输入框，解析器会自动剥离页眉页脚与机构水印。`
+        `检测到 PDF「${file.name}」。离线环境不解析 PDF 二进制，请在 PDF 阅读器中复制文字粘贴到下方。`
       );
       return;
     }
     try {
       const text = await file.text();
-      setFileHint(`已载入文件：${file.name}（${(file.size / 1024).toFixed(1)} KB）`);
+      setFileHint(`已载入：${file.name}（${(file.size / 1024).toFixed(1)} KB）`);
       if (!customTitle.trim()) {
         setCustomTitle(file.name.replace(/\.(json|txt|md)$/i, ''));
       }
@@ -163,6 +156,7 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
       const paperToSave = {
         ...parsedState.paper,
         title: customTitle.trim() || parsedState.paper.title || '自定义导入试卷',
+        province: parsedState.paper.province || provinceName || undefined,
       };
       await onSavePaper(paperToSave, { startImmediately });
       handleReset();
@@ -192,13 +186,12 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
   return (
     <Modal
       open={open}
-      onClose={handleClose}
-      title="导入与解析试卷"
-      subtitle="支持标准 JSON、行测/申论纯文本或 Markdown 粘贴，自动识别题干、选项、材料与文末答案块"
+      onClose={onClose}
+      title={provinceName ? `导入${provinceName}试卷` : '导入试卷'}
       large
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={handleClose}>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
             取消
           </button>
           <button
@@ -239,35 +232,22 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
             border: `1px dashed ${dragOver ? 'var(--color-primary)' : 'var(--border-strong)'}`,
             background: dragOver ? 'var(--color-primary-soft)' : 'var(--bg-canvas)',
             borderRadius: 'var(--radius-md)',
-            padding: '14px 16px',
+            padding: '13px 16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 12,
             flexWrap: 'wrap',
-            transition: 'all var(--dur-fast) var(--ease-out-expo)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 8,
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border-subtle)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--color-primary)',
-              }}
-            >
-              <IconUpload size={16} />
-            </div>
+            <span style={{ color: 'var(--color-primary)', display: 'inline-flex' }}>
+              <IconUpload size={17} />
+            </span>
             <div>
-              <div style={{ fontSize: 13.5, fontWeight: 550 }}>拖拽或选择本地试卷文件</div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                支持 .json / .txt / .md（PDF 请复制文本粘贴）
+              <div style={{ fontSize: 13.5, fontWeight: 550 }}>拖拽或选择 .json / .txt / .md</div>
+              <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
+                PDF 请复制全文粘贴至下方文本框
               </div>
             </div>
           </div>
@@ -294,9 +274,10 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => {
-                setCustomTitle('2026年福建省考行测自测模拟卷');
-                setRawText(SAMPLE_XINGCE_TEXT);
-                setFileHint('已填入示例试卷，可直接体验解析与在线修补');
+                const label = provinceName ? `${provinceName}省考` : '省考';
+                setCustomTitle(`2026年${label}行测自测模拟卷`);
+                setRawText(buildSampleText(provinceName));
+                setFileHint('已填入示例文本');
               }}
             >
               填入示例
@@ -305,17 +286,7 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
         </div>
 
         {fileHint && (
-          <div
-            style={{
-              fontSize: 12.5,
-              color: 'var(--text-secondary)',
-              background: 'var(--bg-subtle)',
-              padding: '8px 12px',
-              borderRadius: 'var(--radius-sm)',
-            }}
-          >
-            {fileHint}
-          </div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{fileHint}</div>
         )}
 
         {/* 试卷标题与科目模式 */}
@@ -327,13 +298,13 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
             <input
               id="import-paper-title"
               className="input"
-              placeholder="例如：2025 联考行测真题（自动提取首行）"
+              placeholder={`例如：2025 ${provinceName || '联考'}行测真题`}
               value={customTitle}
               onChange={(e) => handleApplyTitle(e.target.value)}
             />
           </div>
           <div className="field">
-            <span className="field-label">科目识别模式</span>
+            <span className="field-label">科目</span>
             <SegmentedTabs
               ariaLabel="导入科目模式"
               value={subjectHint}
@@ -350,42 +321,40 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
         {/* 文本粘贴区 */}
         <div className="field">
           <div className="field-label">
-            <label htmlFor="import-raw-text">粘贴试卷文本 / JSON</label>
+            <label htmlFor="import-raw-text">粘贴文本或 JSON</label>
             {rawText && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={handleReset}>
-                清空重来
+                清空
               </button>
             )}
           </div>
           <textarea
             id="import-raw-text"
             className="textarea"
-            style={{ minHeight: 140, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
-            placeholder="在此粘贴行测题目（支持 1. / 1、 / （1） 题号与 A-D 选项，文末可附参考答案）或申论给定材料与作答要求…"
+            style={{ minHeight: 136, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
+            placeholder="支持 1. / 1、 / （1） 题号与 A–D 选项，文末可附参考答案；或粘贴申论材料与题目…"
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
           />
         </div>
 
-        {/* 实时解析结果与可视化校对 */}
+        {/* 实时解析结果（使用分割线，不再框套框） */}
         {parsedState && (
-          <div className="card-subtle stack-md">
+          <div className="subsection stack-md">
             <div className="row-between" style={{ flexWrap: 'wrap' }}>
-              <div className="row-wrap">
-                <span className="badge badge-accent">
-                  {parsedState.subject === 'shenlun' ? '申论试卷' : '行测试卷'}
-                </span>
+              <div className="row-wrap" style={{ gap: 10 }}>
+                <strong style={{ fontSize: 14 }}>
+                  {parsedState.subject === 'shenlun' ? '申论' : '行测'} · {parsedState.stats?.total || 0} 题
+                </strong>
                 <span className={`badge ${confidenceColor} tabular`}>
-                  解析置信度 {confidencePct}%
+                  置信度 {confidencePct}%
                 </span>
-                <span className="badge badge-neutral tabular">
-                  共 {parsedState.stats?.total || 0} 题 · 完整 {parsedState.stats?.complete || 0} 题
+                <span className="meta-text tabular">
+                  完整 {parsedState.stats?.complete || 0} 题
+                  {parsedState.subject === 'xingce'
+                    ? ` · 已配答案 ${parsedState.stats?.hasAnswersCount || 0} 题`
+                    : ''}
                 </span>
-                {parsedState.subject === 'xingce' && (
-                  <span className="badge badge-neutral tabular">
-                    已配答案 {parsedState.stats?.hasAnswersCount || 0} 题
-                  </span>
-                )}
               </div>
 
               {parsedState.subject === 'xingce' && (
@@ -400,16 +369,16 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
             </div>
 
             {showAnswerBox && (
-              <div className="stack-sm" style={{ background: 'var(--bg-surface)', padding: 12, borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+              <div className="card-subtle stack-sm">
                 <textarea
                   className="textarea"
                   style={{ minHeight: 68 }}
-                  placeholder="粘贴参考答案块，支持格式如：1-5 ABCDA 6-10 BCDAB 或 1.A 2.B 或纯字母串 ABCD..."
+                  placeholder="粘贴答案：如 1-5 ABCDA 6-10 BCDAB 或 1.A 2.B 或纯字母串 ABCD..."
                   value={answerKeyDraft}
                   onChange={(e) => setAnswerKeyDraft(e.target.value)}
                 />
                 <div className="row-between">
-                  <span className="field-hint">自动按题号回填到当前解析试卷</span>
+                  <span className="field-hint">按题号自动回填</span>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
@@ -422,11 +391,10 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
               </div>
             )}
 
-            {/* 异常问题高亮与一键点开修补 */}
             {parsedState.issues?.length > 0 ? (
               <div className="stack-sm">
                 <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  校对提示（点击具体题号可现场修补）
+                  发现 {parsedState.issues.length} 处待校对项
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 160, overflowY: 'auto' }}>
                   {parsedState.issues.map((issue, idx) => (
@@ -438,15 +406,15 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
                         justifyContent: 'space-between',
                         gap: 8,
                         padding: '7px 10px',
-                        borderRadius: 6,
+                        borderRadius: 'var(--radius-xs)',
                         background:
                           issue.severity === 'error'
                             ? 'var(--color-danger-soft)'
                             : 'var(--color-warning-soft)',
-                        border: `1px solid ${
+                        borderLeft: `2px solid ${
                           issue.severity === 'error'
-                            ? 'var(--color-danger-border)'
-                            : 'var(--color-warning-border)'
+                            ? 'var(--color-danger)'
+                            : 'var(--color-warning)'
                         }`,
                         fontSize: 12.5,
                       }}
@@ -461,7 +429,7 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
                           className="btn btn-secondary btn-sm"
                           onClick={() => setEditingQid(issue.qid)}
                         >
-                          修补第 {issue.qid} 题
+                          修补 #{issue.qid}
                         </button>
                       )}
                     </div>
@@ -471,68 +439,53 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
             ) : (
               <div style={{ fontSize: 13, color: 'var(--color-success)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <IconCheck size={15} />
-                结构校验通过，未发现缺项或格式异常，可直接入库开刷。
+                结构校验通过，可直接入库。
               </div>
             )}
 
-            {/* 快速题目浏览条（点击任意题号在线校对） */}
             {parsedState.subject === 'xingce' && (parsedState.paper.questions || []).length > 0 && (
-              <div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                  快速抽查题目（点击题号可编辑题干/选项/答案）：
-                </div>
-                <div className="row-wrap">
-                  {(parsedState.paper.questions || []).slice(0, 30).map((q) => {
-                    const hasIssue = parsedState.issues?.some((i) => String(i.qid) === String(q.id));
-                    const isEditing = String(editingQid) === String(q.id);
-                    return (
-                      <button
-                        key={q.id}
-                        type="button"
-                        className={`chip tabular ${isEditing ? 'is-active' : ''}`}
-                        style={
-                          !isEditing && hasIssue
-                            ? {
-                                borderColor: 'var(--color-warning-border)',
-                                background: 'var(--color-warning-soft)',
-                                color: 'var(--color-warning)',
-                              }
-                            : undefined
-                        }
-                        onClick={() => setEditingQid(isEditing ? null : q.id)}
-                      >
-                        #{q.id} {q.answer ? `· ${q.answer}` : ''}
-                      </button>
-                    );
-                  })}
-                  {(parsedState.paper.questions || []).length > 30 && (
-                    <span className="field-hint">
-                      等共 {parsedState.paper.questions.length} 题
-                    </span>
-                  )}
-                </div>
+              <div className="row-wrap">
+                {(parsedState.paper.questions || []).slice(0, 30).map((q) => {
+                  const hasIssue = parsedState.issues?.some((i) => String(i.qid) === String(q.id));
+                  const isEditing = String(editingQid) === String(q.id);
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      className={`chip tabular ${isEditing ? 'is-active' : ''}`}
+                      style={
+                        !isEditing && hasIssue
+                          ? {
+                              borderColor: 'var(--color-warning-border)',
+                              background: 'var(--color-warning-soft)',
+                              color: 'var(--color-warning)',
+                            }
+                          : undefined
+                      }
+                      onClick={() => setEditingQid(isEditing ? null : q.id)}
+                    >
+                      #{q.id} {q.answer ? `· ${q.answer}` : ''}
+                    </button>
+                  );
+                })}
+                {(parsedState.paper.questions || []).length > 30 && (
+                  <span className="field-hint">
+                    等共 {parsedState.paper.questions.length} 题
+                  </span>
+                )}
               </div>
             )}
 
-            {/* 现场修补表单 */}
             {editingItem && parsedState.subject === 'xingce' && (
-              <div
-                className="stack-sm"
-                style={{
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border-default)',
-                  borderRadius: 'var(--radius-md)',
-                  padding: 14,
-                }}
-              >
+              <div className="card-subtle stack-sm">
                 <div className="row-between">
-                  <strong style={{ fontSize: 13.5 }}>正在校对第 {editingItem.id} 题</strong>
+                  <strong style={{ fontSize: 13.5 }}>校对第 {editingItem.id} 题</strong>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() => setEditingQid(null)}
                   >
-                    完成修补
+                    完成
                   </button>
                 </div>
                 <div className="field">
@@ -561,7 +514,7 @@ export function PaperImportModal({ open, onClose, onSavePaper }) {
                   ))}
                 </div>
                 <div className="row-wrap" style={{ marginTop: 4 }}>
-                  <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>参考答案：</span>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>答案：</span>
                   {['A', 'B', 'C', 'D', ''].map((ans) => (
                     <button
                       key={ans || 'none'}

@@ -671,20 +671,22 @@ export function ShenlunPracticeView({
           <div className="shenlun-pane-scroll stack-md">
             {activeTask && (
               <>
-                {/* 题干要求卡片 */}
+                {/* 题干要求（无边框嵌套，用简洁轻底区分） */}
                 <div className="card-subtle stack-sm">
                   <div className="row-between" style={{ flexWrap: 'wrap' }}>
-                    <div className="row-wrap">
-                      <span className="badge badge-accent">{activeTaskLabel}</span>
+                    <div className="row-wrap" style={{ gap: 8 }}>
+                      <strong style={{ fontSize: 13.5, color: 'var(--color-primary)' }}>
+                        {activeTaskLabel}
+                      </strong>
                       {activeTask.materialHint && (
-                        <span className="badge badge-neutral">{activeTask.materialHint}</span>
+                        <span className="meta-text">{activeTask.materialHint}</span>
                       )}
                       {activeTaskLimitText && (
-                        <span className="badge badge-neutral">{activeTaskLimitText}</span>
+                        <span className="meta-text">{activeTaskLimitText}</span>
                       )}
                     </div>
                     <strong className="tabular" style={{ fontSize: 13.5, color: 'var(--color-primary)' }}>
-                      满分 {activeTask.score} 分
+                      {activeTask.score} 分
                     </strong>
                   </div>
                   <p style={{ fontSize: 14.5, fontWeight: 550, lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
@@ -1013,21 +1015,13 @@ export function ShenlunPracticeView({
                       )}
                     </div>
 
-                    {/* 轨道 ②：BYOK AI 结构化流式批改 */}
-                    <div
-                      className="card-subtle stack-sm"
-                      style={{ borderColor: 'var(--border-default)' }}
-                    >
+                    {/* 轨道 ②：BYOK AI 结构化流式批改（用顶部分割线替代套框） */}
+                    <div className="subsection stack-sm">
                       <div className="row-between" style={{ flexWrap: 'wrap' }}>
-                        <div>
-                          <h3 style={{ fontSize: 14.5, fontWeight: 620, display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <IconSpark size={15} />
-                            ② BYOK AI 申论阅卷批改
-                          </h3>
-                          <p className="field-hint" style={{ marginTop: 2 }}>
-                            使用你在「设置」中自带的模型密钥，按采分点结构化评分与示范改写
-                          </p>
-                        </div>
+                        <h3 style={{ fontSize: 14.5, fontWeight: 620, display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <IconSpark size={15} />
+                          ② BYOK AI 申论阅卷
+                        </h3>
 
                         <div className="row-wrap">
                           {!byokValidation.valid && (

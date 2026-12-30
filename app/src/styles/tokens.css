@@ -1,4 +1,4 @@
-/* 闽考小助手 Design Tokens — 严格遵循 docs/01_产品与交互设计规范.md */
+/* 省考刷题与考情平台 Design Tokens — 温润宣纸 + 石板墨色 + 沉稳青黛 */
 
 :root {
   /* 1. 中性色阶（温润宣纸 + 石板墨色） */
@@ -10,20 +10,21 @@
 
   --text-primary: #181A1F;
   --text-secondary: #525866;
-  --text-tertiary: #7E8492;
+  --text-tertiary: #7A808E;
   --text-muted: var(--text-tertiary);
   --text-inverse: #FAF9F6;
 
   /* 1px 精细边框系统 */
   --border-subtle: rgba(24, 26, 31, 0.08);
-  --border-default: rgba(24, 26, 31, 0.12);
-  --border-strong: rgba(24, 26, 31, 0.22);
+  --border-default: rgba(24, 26, 31, 0.13);
+  --border-strong: rgba(24, 26, 31, 0.24);
 
   /* 2. 品牌主色（沉稳青黛） */
   --color-primary: #1F4E5F;
   --color-primary-hover: #183E4C;
   --color-primary-active: #122F3A;
   --color-primary-soft: rgba(31, 78, 95, 0.08);
+  --color-primary-mid: rgba(31, 78, 95, 0.16);
   --color-primary-border: rgba(31, 78, 95, 0.28);
 
   --accent: var(--color-primary);
@@ -57,7 +58,7 @@
   --status-danger-border: var(--color-danger-border);
   --highlight-mark: var(--color-highlight);
 
-  /* 4. 间距网格（4px / 8px 体系） */
+  /* 4. 间距网格（三档节奏：组内紧 8px / 组间松 16-20px / 区块大 36px） */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -65,21 +66,25 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+  --space-9: 36px;
   --space-10: 40px;
   --space-12: 48px;
 
-  /* 5. 圆角与克制微阴影 */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-pill: 9999px;
+  --gap-tight: 8px;
+  --gap-group: 18px;
+  --gap-section: 36px;
+
+  /* 5. 收敛圆角体系（利落书卷轮廓，避免过度胶囊圆角） */
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --radius-pill: 6px;
   --radius-full: 9999px;
 
+  /* 阴影仅保留给真实浮层（弹窗/Toast），常规卡片零阴影 */
   --shadow-none: none;
-  --shadow-xs: 0 1px 2px rgba(24, 26, 31, 0.04);
-  --shadow-sm: 0 2px 8px rgba(24, 26, 31, 0.05);
-  --shadow-popover: 0 6px 20px rgba(24, 26, 31, 0.07);
+  --shadow-popover: 0 8px 24px rgba(24, 26, 31, 0.10);
   --shadow-md: var(--shadow-popover);
 
   /* 6. 字体与排版层级 */
@@ -91,13 +96,13 @@
   --text-sm: 13.5px;
   --text-base: 15px;
   --text-md: 16px;
-  --text-lg: 17px;
-  --text-xl: 20px;
-  --text-2xl: 28px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 32px;
 
-  --leading-tight: 1.35;
-  --leading-normal: 1.65;
-  --leading-relaxed: 1.85;
+  --leading-tight: 1.32;
+  --leading-normal: 1.62;
+  --leading-relaxed: 1.82;
 
   --reading-size: 15.5px;
   --reading-line: 1.78;
@@ -105,12 +110,12 @@
   /* 7. 物理缓动与动效时长 */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out: var(--ease-out-expo);
-  --dur-fast: 150ms;
+  --dur-fast: 140ms;
   --dur-base: 200ms;
-  --dur-slow: 250ms;
+  --dur-slow: 240ms;
 
   /* 8. 布局尺度 */
-  --nav-top-height: 56px;
+  --nav-top-height: 54px;
   --nav-bottom-height: 58px;
   --content-max-width: 1120px;
   --container-max: var(--content-max-width);

@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
 """
 全面校验生成的 JSON 数据包合法性、完整性、图片资产存在性与口径诚实性：
+- app/public/data/provinces.json (多省数据注册表与能力/路径一致性)
 - app/public/data/papers/index.json (50套试卷：25行测 + 25申论，2008–2026)
 - app/public/data/papers/fj-*.json (全部50套试卷 + 所有本地配图存在性)
 - app/public/data/banks/index.json & sec1.json..sec6.json (跨年份行测专项题库)
-- app/public/data/fujian/kaoqing.json (福建考情与岗位数据)
-- app/public/data/fujian/exam_trends.json (福建命题与考点频次统计)
+- 所有已注册省份的考情数据包与命题考频包（含 fujian 与 provinces/<id>/...）
 """
 
 from __future__ import annotations
 
 import base64
-import json
 import math
 import re
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-PUBLIC_DIR = ROOT_DIR / "app" / "public"
-DATA_DIR = PUBLIC_DIR / "data"
+from province_utils import DATA_DIR, PROVINCES_INDEX_PATH, PUBLIC_DIR, ROOT_DIR, load_strict_json
+
+PROVINCE_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
+CAPABILITY_PATH_PAIRS = (
+    ("hasKaoqing", "kaoqing"),
+    ("hasTrends", "trends"),
+    ("hasPapers", "papersIndex"),
+    ("hasBanks", "banksIndex"),
+)
 
 CANONICAL_SEC_IDS = {"sec1", "sec2", "sec3", "sec4", "sec5", "sec6"}
 EXPECTED_TREND_MODULES = ["sec1", "sec2", "sec3", "sec4", "sec5", "sec6", "shenlun"]
@@ -58,14 +63,6 @@ def extract_analysis_conclusion(analysis: str) -> str | None:
     last = matches[-1]
     raw = next((g for g in last.groups() if g), "")
     return re.sub(r"\s*和\s*", "", raw).upper() if raw else None
-
-
-def load_strict_json(path: Path) -> dict:
-    def reject_const(val: str):
-        raise ValueError(f"{path.name} 包含非法 JSON 数值常量: {val}")
-
-    text = path.read_text(encoding="utf-8")
-    return json.loads(text, parse_constant=reject_const)
 
 
 def verify_asset_path(rel_url: str, ctx: str, verified_assets: set[Path]) -> None:
@@ -379,20 +376,86 @@ def validate_banks(expected_total_xc: int, verified_assets: set[Path]) -> None:
     )
 
 
-def validate_kaoqing() -> dict:
-    p = DATA_DIR / "fujian" / "kaoqing.json"
+def validate_provinces_index() -> dict:
+    assert PROVINCES_INDEX_PATH.exists(), f"缺少多省注册索引文件: {PROVINCES_INDEX_PATH}"
+    data = load_strict_json(PROVINCES_INDEX_PATH)
+    assert data.get("version") == "1.0", "provinces.json version 应为 1.0"
+    provinces = data.get("provinces")
+    assert isinstance(provinces, list) and len(provinces) >= 1, "provinces.json 至少需注册 1 个省份"
+
+    seen_ids: set[str] = set()
+    for item in provinces:
+        assert isinstance(item, dict), "provinces 条目必须为对象"
+        pid = item.get("id")
+        assert isinstance(pid, str) and PROVINCE_ID_RE.match(pid), f"无效省份 id: {pid}"
+        assert pid not in seen_ids, f"provinces.json 存在重复省份 id: {pid}"
+        seen_ids.add(pid)
+
+        for sf in ("name", "shortName", "examSystem"):
+            assert isinstance(item.get(sf), str) and item[sf].strip(), f"省份 {pid} 缺少 {sf}"
+
+        cities = item.get("cities")
+        assert isinstance(cities, list) and len(cities) >= 1, f"省份 {pid} 缺少 cities"
+        assert all(isinstance(c, str) and c.strip() for c in cities), f"省份 {pid} cities 含空项"
+
+        sr = item.get("scoreRule")
+        assert isinstance(sr, dict), f"省份 {pid} 缺少 scoreRule"
+        weights = sr.get("moduleWeights")
+        assert isinstance(weights, list) and len(weights) >= 1, f"省份 {pid} 缺少 scoreRule.moduleWeights"
+        for mw in weights:
+            assert isinstance(mw, dict) and mw.get("id") and mw.get("name"), f"省份 {pid} moduleWeights 项缺失 id/name"
+            wval = mw.get("weight") or mw.get("gainPerQ")
+            assert isinstance(wval, (int, float)) and not math.isnan(wval) and wval > 0, (
+                f"省份 {pid} 模块 {mw.get('id')} 权重无效: {wval}"
+            )
+
+        caps = item.get("capabilities")
+        paths = item.get("dataPaths")
+        assert isinstance(caps, dict) and isinstance(paths, dict), f"省份 {pid} 缺少 capabilities/dataPaths"
+        for cap_k, path_k in CAPABILITY_PATH_PAIRS:
+            assert isinstance(caps.get(cap_k), bool), f"省份 {pid} capabilities.{cap_k} 必须为布尔值"
+            rel_path = paths.get(path_k)
+            if caps[cap_k]:
+                assert isinstance(rel_path, str) and rel_path.strip(), (
+                    f"省份 {pid} 声明 {cap_k}=true 但缺少 dataPaths.{path_k}"
+                )
+                target = PUBLIC_DIR / rel_path
+                assert target.exists() and target.is_file(), f"省份 {pid} 数据文件不存在: {target}"
+            else:
+                assert rel_path in (None, ""), (
+                    f"省份 {pid} 声明 {cap_k}=false 但 dataPaths.{path_k} 非空: {rel_path}"
+                )
+
+    default_id = data.get("defaultProvinceId")
+    assert default_id in seen_ids, f"defaultProvinceId '{default_id}' 未注册在 provinces 中"
+    assert "fujian" in seen_ids, "provinces.json 必须保留默认省份 fujian"
+
+    print(
+        f"[validate] provinces.json PASS ({len(provinces)} provinces: {', '.join(p['id'] for p in provinces)}, "
+        f"default={default_id})"
+    )
+    return data
+
+
+def validate_province_kaoqing(province_entry: dict) -> dict:
+    pid = province_entry["id"]
+    rel_path = province_entry["dataPaths"]["kaoqing"]
+    p = PUBLIC_DIR / rel_path
+    assert p.exists(), f"缺少省份考情文件: {p}"
     size_kb = p.stat().st_size / 1024
-    assert size_kb <= 800, f"kaoqing.json 超过 800KB 限制: {size_kb:.1f}KB"
+    assert size_kb <= 800, f"{rel_path} 超过 800KB 限制: {size_kb:.1f}KB"
 
     data = load_strict_json(p)
-    assert data.get("updatedAt")
-    assert len(data["scoreRule"]["moduleWeights"]) == 6
+    assert isinstance(data.get("updatedAt"), str) and data["updatedAt"].strip(), f"{pid} 考情缺少 updatedAt"
+    weights = data.get("scoreRule", {}).get("moduleWeights")
+    assert isinstance(weights, list) and len(weights) >= 1, f"{pid} 考情缺少 scoreRule.moduleWeights"
 
-    city_stats = data["cityStats"]
-    assert len(city_stats) == 11, f"期望覆盖福建11个考区，实际 {len(city_stats)}"
-    cities_in_stats = set()
+    city_stats = data.get("cityStats")
+    assert isinstance(city_stats, list) and len(city_stats) >= 1, f"{pid} 考情缺少 cityStats"
+    cities_in_stats: set[str] = set()
     for cs in city_stats:
-        assert cs["city"].strip(), "cityStats 中存在空地市"
+        assert isinstance(cs.get("city"), str) and cs["city"].strip(), f"{pid} cityStats 中存在空地市"
+        assert cs["city"] not in cities_in_stats, f"{pid} cityStats 存在重复地市: {cs['city']}"
         cities_in_stats.add(cs["city"])
         for nf in (
             "avgEntryScore",
@@ -401,12 +464,18 @@ def validate_kaoqing() -> dict:
             "p75",
             "minEntryScore",
             "maxEntryScore",
-            "positionCount",
-            "avgCompetition",
         ):
             v = cs[nf]
             assert isinstance(v, (int, float)) and not math.isnan(v) and v > 0, (
-                f"{cs['city']}.{nf} 异常: {v}"
+                f"{pid}/{cs['city']}.{nf} 异常: {v}"
+            )
+        assert isinstance(cs.get("positionCount"), int) and cs["positionCount"] >= 0, (
+            f"{pid}/{cs['city']}.positionCount 异常"
+        )
+        if "avgCompetition" in cs and cs["avgCompetition"] is not None:
+            comp = cs["avgCompetition"]
+            assert isinstance(comp, (int, float)) and not math.isnan(comp) and comp > 0, (
+                f"{pid}/{cs['city']}.avgCompetition 异常: {comp}"
             )
         assert (
             cs["minEntryScore"]
@@ -414,46 +483,118 @@ def validate_kaoqing() -> dict:
             <= cs["medianEntryScore"]
             <= cs["p75"]
             <= cs["maxEntryScore"]
-        ), f"{cs['city']} 分位数单调性异常"
-        assert cs["dataNote"].strip()
+        ), f"{pid}/{cs['city']} 分位数单调性异常"
+        assert isinstance(cs.get("dataNote"), str) and cs["dataNote"].strip(), f"{pid}/{cs['city']} 缺少 dataNote"
 
-    positions = data["positions"]
-    assert len(positions) >= 300, f"岗位数量过少: {len(positions)}"
-    dist_sum = sum(b["count"] for b in data["scoreDistribution"])
-    assert dist_sum == len(positions), f"分布桶总数 {dist_sum} != 岗位总数 {len(positions)}"
+    positions = data.get("positions")
+    assert isinstance(positions, list) and len(positions) >= 1, f"{pid} 岗位数量为空"
+    dist = data.get("scoreDistribution")
+    assert isinstance(dist, list) and len(dist) >= 1, f"{pid} 缺少 scoreDistribution"
+    dist_sum = sum(b["count"] for b in dist)
+    assert dist_sum == len(positions), f"{pid} 分布桶总数 {dist_sum} != 岗位总数 {len(positions)}"
 
-    seen_ids = set()
+    seen_ids: set[str] = set()
     official_cnt = 0
     estimated_cnt = 0
     for pos in positions:
-        pid = pos["id"]
-        assert pid and pid not in seen_ids, f"重复或空岗位 id: {pid}"
-        seen_ids.add(pid)
-        for sf in ("city", "county", "department", "jobTitle", "category", "major", "education", "politicalStatus", "source"):
-            assert isinstance(pos[sf], str) and pos[sf].strip(), f"{pid} 字段 {sf} 为空"
-        assert pos["city"] in cities_in_stats, f"{pid} 地市不在 cityStats 中: {pos['city']}"
+        pos_id = pos["id"]
+        assert pos_id and pos_id not in seen_ids, f"{pid} 重复或空岗位 id: {pos_id}"
+        seen_ids.add(pos_id)
+        for sf in (
+            "city",
+            "county",
+            "department",
+            "jobTitle",
+            "category",
+            "major",
+            "education",
+            "politicalStatus",
+            "source",
+        ):
+            assert isinstance(pos.get(sf), str) and pos[sf].strip(), f"{pid}/{pos_id} 字段 {sf} 为空"
+        assert pos["city"] in cities_in_stats, f"{pid}/{pos_id} 地市不在 cityStats 中: {pos['city']}"
         assert isinstance(pos["recruitCount"], int) and pos["recruitCount"] >= 1
         assert isinstance(pos["freshGradOnly"], bool)
-        assert isinstance(pos["entryScore"], (int, float)) and 100 <= pos["entryScore"] <= 180
+        assert isinstance(pos["entryScore"], (int, float)) and not math.isnan(pos["entryScore"])
+        assert 50 <= pos["entryScore"] <= 200, f"{pid}/{pos_id} entryScore 超界: {pos['entryScore']}"
         assert isinstance(pos["entryScoreEstimated"], bool)
         if pos["entryScoreEstimated"]:
             estimated_cnt += 1
-            assert "估算" in pos["source"] and "非官方实测" in pos["source"], (
-                f"{pid} 为估算岗但 source 未明确说明口径"
+            assert any(k in pos["source"] for k in ("估算", "参考", "推算")), (
+                f"{pid}/{pos_id} 为估算岗但 source 未明确说明估算/参考口径: {pos['source']}"
             )
         else:
             official_cnt += 1
-            assert "官方" in pos["source"], f"{pid} 为实测岗但 source 未标明官方来源"
+            assert any(k in pos["source"] for k in ("官方", "公示", "实测", "人社", "人事考试", "组织部", "招考")), (
+                f"{pid}/{pos_id} 为实测岗但 source 未标明官方来源: {pos['source']}"
+            )
 
-    assert official_cnt == 33, f"期望 33 个官方实测岗，实际 {official_cnt}"
-    assert estimated_cnt > 0, "缺少职位表估算样本"
+    meta = data.get("meta") or {}
+    if "includedPositions" in meta:
+        assert meta["includedPositions"] == len(positions), f"{pid} meta.includedPositions 与 positions 长度不符"
+    if "officialScoredCount" in meta:
+        assert meta["officialScoredCount"] == official_cnt, f"{pid} meta.officialScoredCount 不符"
+    if "estimatedCount" in meta:
+        assert meta["estimatedCount"] == estimated_cnt, f"{pid} meta.estimatedCount 不符"
+
+    # 福建历史基线强不变量（零回归保护）
+    if pid == "fujian":
+        assert len(weights) == 6, f"fujian 期望 6 个模块权重，实际 {len(weights)}"
+        assert len(city_stats) == 11, f"期望覆盖福建11个考区，实际 {len(city_stats)}"
+        assert len(positions) >= 300, f"福建岗位数量过少: {len(positions)}"
+        assert official_cnt == 33, f"福建期望 33 个官方实测岗，实际 {official_cnt}"
+        assert estimated_cnt > 0, "福建缺少职位表估算样本"
 
     print(
-        f"[validate] fujian/kaoqing.json PASS ({len(positions)}岗: "
-        f"官方实测{official_cnt} + 职位表估算{estimated_cnt}, "
-        f"11考区全覆盖, {size_kb:.1f}KB <= 800KB)"
+        f"[validate] {rel_path} PASS ({len(positions)}岗: "
+        f"官方实测{official_cnt} + 估算参考{estimated_cnt}, "
+        f"{len(city_stats)}考区, {size_kb:.1f}KB <= 800KB)"
     )
     return data
+
+
+def validate_generic_trends(province_entry: dict) -> dict:
+    pid = province_entry["id"]
+    rel_path = province_entry["dataPaths"]["trends"]
+    p = PUBLIC_DIR / rel_path
+    assert p.exists(), f"缺少考频文件: {p}"
+    size_kb = p.stat().st_size / 1024
+    data = load_strict_json(p)
+
+    assert data.get("version") == "1.0", f"{rel_path} version 应为 1.0"
+    assert isinstance(data.get("meta"), dict) and data["meta"].get("honestyNote"), f"{rel_path} 缺少 meta.honestyNote"
+    ranges = data.get("ranges")
+    assert isinstance(ranges, dict) and len(ranges) >= 1, f"{rel_path} 缺少 ranges"
+    modules = data.get("modules")
+    assert isinstance(modules, list) and len(modules) >= 1, f"{rel_path} 缺少 modules"
+
+    for mod in modules:
+        mid = mod.get("id")
+        assert mid and mod.get("name"), f"{rel_path} 模块缺少 id/name"
+        assert mod.get("subject") in ("xingce", "shenlun"), f"{rel_path}/{mid} subject 非法"
+        by_range = mod.get("byRange")
+        assert isinstance(by_range, dict) and len(by_range) >= 1, f"{rel_path}/{mid} 缺少 byRange"
+        for rk, r in by_range.items():
+            summary = r.get("summary", "")
+            assert isinstance(summary, str) and summary.strip(), f"{rel_path}/{mid}.{rk} 缺少 summary"
+            assert "预测必考" not in summary, f"{rel_path}/{mid}.{rk} summary 含违规表述"
+            for field in ("subTypes", "knowledgePoints"):
+                items = r.get(field, [])
+                assert isinstance(items, list), f"{rel_path}/{mid}.{rk}.{field} 必须为数组"
+                prev_cnt = None
+                for item in items:
+                    assert isinstance(item.get("name"), str) and item["name"].strip()
+                    if prev_cnt is not None:
+                        assert item["count"] <= prev_cnt, f"{rel_path}/{mid}.{rk}.{field} 未按 count 降序"
+                    prev_cnt = item["count"]
+
+    print(f"[validate] {rel_path} PASS ({len(modules)} modules, {size_kb:.1f}KB)")
+    return data
+
+
+def validate_kaoqing() -> dict:
+    """兼容旧入口调用：校验福建考情数据包。"""
+    return validate_province_kaoqing({"id": "fujian", "dataPaths": {"kaoqing": "data/fujian/kaoqing.json"}})
 
 
 def validate_exam_trends() -> dict:
@@ -570,6 +711,7 @@ def validate_exam_trends() -> dict:
 
 
 def main() -> None:
+    provinces_index = validate_provinces_index()
     index_data = validate_index()
     verified_assets: set[Path] = set()
     total_xc_q = 0
@@ -588,8 +730,17 @@ def main() -> None:
     )
 
     validate_banks(total_xc_q, verified_assets)
-    validate_kaoqing()
-    validate_exam_trends()
+
+    for prov in provinces_index["provinces"]:
+        caps = prov["capabilities"]
+        if caps.get("hasKaoqing"):
+            validate_province_kaoqing(prov)
+        if caps.get("hasTrends"):
+            if prov["id"] == "fujian":
+                validate_exam_trends()
+            else:
+                validate_generic_trends(prov)
+
     print("[validate] ALL CHECKS PASSED!")
 
 

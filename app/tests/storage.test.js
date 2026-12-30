@@ -391,3 +391,34 @@ test('importAllBackup(preferNewer) 保留本地更新的记录，hasAnyUserData 
   await store.importAllBackup(staleBackup, { mode: 'merge', silentSync: true });
   assert.equal((await store.getAttempt('a-new')).answers[1], 'D');
 });
+
+test('DEFAULT_SETTINGS.ui.provinceId 默认 fujian，兼容无 provinceId 旧存档并支持切换保存', async () => {
+  const store = createStorage({ forceMemory: true });
+  const initial = await store.getSettings();
+  assert.equal(initial.ui.provinceId, 'fujian');
+
+  // 模拟不含 provinceId 的旧版备份导入，应自动回退 fujian
+  await store.importAllBackup(
+    {
+      data: {
+        settings: {
+          ui: { fontSize: 'lg', targetCity: '厦门' },
+        },
+      },
+    },
+    { mode: 'replace' }
+  );
+  const afterLegacy = await store.getSettings();
+  assert.equal(afterLegacy.ui.provinceId, 'fujian');
+  assert.equal(afterLegacy.ui.fontSize, 'lg');
+  assert.equal(afterLegacy.ui.targetCity, '厦门');
+
+  // 切换为辽宁并持久化（大小写自动规范化，空串回退 fujian）
+  await store.saveSettings({ ui: { provinceId: 'LiaoNing', targetCity: '沈阳' } });
+  const afterLn = await store.getSettings();
+  assert.equal(afterLn.ui.provinceId, 'liaoning');
+  assert.equal(afterLn.ui.targetCity, '沈阳');
+
+  await store.saveSettings({ ui: { provinceId: '   ' } });
+  assert.equal((await store.getSettings()).ui.provinceId, 'fujian');
+});

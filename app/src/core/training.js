@@ -3,7 +3,7 @@
  * 纯框架无关 ES Module，零浏览器/DOM 依赖，兼容 Node.js 单元测试与浏览器端
  */
 
-import { DEFAULT_FJ_SECTIONS } from './schema.js';
+import { DEFAULT_XINGCE_SECTIONS } from './schema.js';
 
 export const SECTION_PACE_MINUTES = Object.freeze({
   sec1: 0.6, // 政治理论：12分 / 20题
@@ -466,7 +466,7 @@ export function buildTopicPracticePaper(bankData, options = {}) {
     bankData?.id ||
     matched[0]?.sectionId ||
     'sec_topic';
-  const defaultSec = DEFAULT_FJ_SECTIONS.find((s) => s.id === sectionId);
+  const defaultSec = DEFAULT_XINGCE_SECTIONS.find((s) => s.id === sectionId);
   const sectionName =
     options.sectionName ||
     bankData?.sectionName ||
@@ -594,7 +594,7 @@ export function buildTopicPracticePaper(bankData, options = {}) {
     title: options.title || defaultTitle,
     shortTitle,
     subject: 'xingce',
-    province: '福建',
+    province: options.province || bankData?.province || '福建',
     isVirtual: true,
     mode: 'topic',
     orderMode: validOrder,

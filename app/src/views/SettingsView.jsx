@@ -10,6 +10,7 @@ import {
   testConnection,
   validateByokConfig,
 } from '../core/byok.js';
+import { getProvinceCities, hasProvinceCapability } from '../core/provinces.js';
 import {
   buildDownloadPageUrl,
   getAppRepo,
@@ -29,10 +30,12 @@ import {
   IconUpload,
 } from '../components/Icons.jsx';
 
-const FUJIAN_CITIES = ['全部', '省直', '福州', '厦门', '泉州', '漳州', '莆田', '龙岩', '三明', '南平', '宁德', '平潭'];
-
 export function SettingsView({
   settings,
+  activeProvince,
+  provinces = [],
+  kaoqingData = null,
+  onSelectProvince,
   storageBackend,
   storageStatus,
   localSync,
@@ -60,7 +63,14 @@ export function SettingsView({
   const updateResult = updateState?.result || null;
   const isCheckingUpdate = updateState?.status === 'checking';
 
+  const provinceCities = useMemo(
+    () => getProvinceCities(activeProvince, kaoqingData, { includeAll: true }),
+    [activeProvince, kaoqingData]
+  );
+
   const [showKey, setShowKey] = useState(false);
+  const [byokTouched, setByokTouched] = useState({ apiKey: false, baseUrl: false, maxTokens: false });
+  const [attemptedTest, setAttemptedTest] = useState(false);
   const [testState, setTestState] = useState({ status: 'idle', latencyMs: 0, hint: '', errorType: null });
   const [showWorkerCode, setShowWorkerCode] = useState(false);
   const [includeKeyInExport, setIncludeKeyInExport] = useState(false);
@@ -73,9 +83,23 @@ export function SettingsView({
   const validation = useMemo(() => validateByokConfig(byok), [byok]);
   const nativeClient = useMemo(() => isNativeRuntime(), []);
 
+  const showApiKeyError =
+    (byokTouched.apiKey || attemptedTest) &&
+    validation.errors.some((e) => e.includes('API Key'));
+  const showBaseUrlError =
+    (byokTouched.baseUrl || attemptedTest) &&
+    validation.errors.some((e) => e.includes('接口地址'));
+  const showMaxTokensError =
+    (byokTouched.maxTokens || attemptedTest) &&
+    validation.errors.some((e) => e.includes('maxTokens'));
+  const showValidationSummary =
+    validation.errors.length > 0 &&
+    (attemptedTest || byokTouched.apiKey || byokTouched.baseUrl || byokTouched.maxTokens);
+
   const handleProviderChange = (providerId) => {
     const nextPreset = getProviderPreset(providerId);
     setTestState({ status: 'idle', latencyMs: 0, hint: '', errorType: null });
+    setAttemptedTest(false);
     onUpdateSettings({
       byok: {
         providerId,
@@ -87,12 +111,15 @@ export function SettingsView({
   };
 
   const handleByokField = (field, value) => {
-    setTestState((prev) => (prev.status === 'idle' ? prev : { status: 'idle', latencyMs: 0, hint: '', errorType: null }));
+    setTestState((prev) =>
+      prev.status === 'idle' ? prev : { status: 'idle', latencyMs: 0, hint: '', errorType: null }
+    );
     onUpdateSettings({ byok: { [field]: value } });
   };
 
   const handleTestConnection = async () => {
-    if (testState.status === 'loading') return;
+    setAttemptedTest(true);
+    if (!validation.valid || testState.status === 'loading') return;
     setTestState({ status: 'loading', latencyMs: 0, hint: '', errorType: null });
     const res = await testConnection(byok);
     if (res.ok) {
@@ -117,13 +144,13 @@ export function SettingsView({
     const backup = await onExportBackup({ includeApiKey: includeKeyInExport });
     const stamp = new Date().toISOString().slice(0, 10);
     downloadTextFile(
-      `闽考小助手_数据备份_${stamp}.json`,
+      `省考小助手_数据备份_${stamp}.json`,
       JSON.stringify(backup, null, 2),
       'application/json;charset=utf-8'
     );
     onNotify?.(
       includeKeyInExport
-        ? '已导出含密钥的完整备份，请妥善保管文件'
+        ? '已导出含密钥的完整备份，请妥善保管'
         : '已导出全量备份（API Key 已默认脱敏）',
       'success'
     );
@@ -149,7 +176,7 @@ export function SettingsView({
   const handleCopyWorker = async () => {
     try {
       await navigator.clipboard.writeText(CLOUDFLARE_WORKER_TEMPLATE);
-      onNotify?.('已复制 30 行 Cloudflare Worker 中转代码', 'success');
+      onNotify?.('已复制 Cloudflare Worker 中转代码', 'success');
     } catch {
       onNotify?.('复制失败，请手动全选下方代码', 'error');
     }
@@ -180,7 +207,7 @@ export function SettingsView({
     needs_permission: '需要先授权读写该文件',
     permission_denied: '未获得文件读写授权',
     invalid_json: '文件不是有效的 JSON',
-    invalid_format: '文件不是闽考小助手备份格式',
+    invalid_format: '文件不是省考小助手备份格式',
     empty_file: '文件内容为空',
   };
   const formatSyncTime = (ts) =>
@@ -206,16 +233,16 @@ export function SettingsView({
 
   const pullOkMessage = (res) => {
     const c = res?.result?.counts || {};
-    return `已从文件合并恢复：自导卷 ${c.customPapers || 0} 份、作答 ${c.attempts || 0} 条、错题 ${c.wrongBook || 0} 条`;
+    return `已合并恢复：自导卷 ${c.customPapers || 0} 份、作答 ${c.attempts || 0} 条、错题 ${c.wrongBook || 0} 条`;
   };
 
   const handleCopyUpdateLink = async (url) => {
     const target = url || onlineDownloadUrl;
     try {
       await navigator.clipboard.writeText(target);
-      onNotify?.('已复制下载链接，可粘贴至浏览器下载', 'success');
+      onNotify?.('已复制下载链接', 'success');
     } catch {
-      onNotify?.('复制失败，请手动打开下方 Releases 页面', 'error');
+      onNotify?.('复制失败，请直接打开 Releases 页面', 'error');
     }
   };
 
@@ -232,15 +259,18 @@ export function SettingsView({
     return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(n / 1024)} KB`;
   };
 
+  const describeProvinceCaps = (prov) => {
+    const parts = [];
+    if (hasProvinceCapability(prov, 'hasKaoqing')) parts.push('考情');
+    if (hasProvinceCapability(prov, 'hasTrends')) parts.push('考频');
+    if (hasProvinceCapability(prov, 'hasPapers')) parts.push('真题');
+    return parts.length > 0 ? parts.join(' · ') : '支持自导试卷';
+  };
+
   return (
-    <div className="stack-lg">
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <div>
-          <h1 className="page-title">设置与扩展能力</h1>
-          <p className="page-subtitle">
-            自带 API Key（BYOK）申论 AI 批改配置、阅读刷题偏好、本地数据备份与跨端打包说明
-          </p>
-        </div>
+    <div className="page-sections settings-container">
+      <div className="page-header">
+        <h1 className="page-title">设置</h1>
         <div className="row-wrap">
           <a
             href={topDownloadHref}
@@ -249,39 +279,116 @@ export function SettingsView({
             className="btn btn-secondary btn-sm"
           >
             <IconDownload size={14} />
-            客户端下载页
+            客户端下载
           </a>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-ghost btn-sm"
             onClick={() => setPackageModalOpen(true)}
           >
-            EXE / APK 打包说明
+            打包说明
           </button>
         </div>
       </div>
 
-      {/* 1. BYOK AI 批改配置 */}
+      {/* 1. 考区与刷题偏好（可视化省份卡片选择） */}
+      <section className="card stack-md">
+        <h2 className="section-heading">考区与阅读偏好</h2>
+
+        {provinces.length > 0 && (
+          <div className="field">
+            <span className="field-label">当前目标省份</span>
+            <div className="province-card-group" role="group" aria-label="选择目标省份">
+              {provinces.map((prov) => {
+                const isActive = prov.id === activeProvince?.id;
+                return (
+                  <button
+                    key={prov.id}
+                    type="button"
+                    className={`province-card-btn ${isActive ? 'is-active' : ''}`}
+                    aria-pressed={isActive}
+                    onClick={() => onSelectProvince?.(prov.id)}
+                  >
+                    <span className="province-card-name">{prov.name}</span>
+                    <span className="province-card-meta">{describeProvinceCaps(prov)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="grid-3 subsection">
+          <div className="field">
+            <span className="field-label">阅读字号</span>
+            <SegmentedTabs
+              ariaLabel="选择全局阅读字号"
+              value={ui.fontSize || 'md'}
+              onChange={(v) => onUpdateSettings({ ui: { fontSize: v } })}
+              options={[
+                { value: 'sm', label: '紧凑' },
+                { value: 'md', label: '标准' },
+                { value: 'lg', label: '大字' },
+              ]}
+            />
+          </div>
+
+          <div className="field">
+            <span className="field-label">刷题计时器</span>
+            <SegmentedTabs
+              ariaLabel="选择计时器默认显隐"
+              value={ui.showTimer ? 'show' : 'hide'}
+              onChange={(v) => onUpdateSettings({ ui: { showTimer: v === 'show' } })}
+              options={[
+                { value: 'hide', label: '默认隐藏' },
+                { value: 'show', label: '默认显示' },
+              ]}
+            />
+            <span className="field-hint">隐藏时后台仍记录单题耗时</span>
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="pref-city">
+              默认目标地市（{activeProvince?.shortName || '当前'}）
+            </label>
+            <select
+              id="pref-city"
+              className="select"
+              value={provinceCities.includes(ui.targetCity) ? ui.targetCity : '全部'}
+              onChange={(e) => onUpdateSettings({ ui: { targetCity: e.target.value } })}
+            >
+              {provinceCities.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. BYOK 申论 AI 批改配置 */}
       <section className="card stack-md">
         <div className="row-between" style={{ flexWrap: 'wrap' }}>
-          <div>
-            <h2 style={{ fontSize: 16, fontWeight: 620 }}>BYOK 申论 AI 批改配置</h2>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              纯本地直连或经由你的自建中转代理请求模型，平台不收集、不经手任何 API Key
-            </p>
-          </div>
-          <span className={`badge ${nativeClient || preset.corsBrowserDirect ? 'badge-success' : 'badge-warn'}`}>
+          <h2 className="section-heading">BYOK 申论 AI 批改</h2>
+          <span
+            className={`badge ${
+              nativeClient || preset.corsBrowserDirect ? 'badge-success' : 'badge-warn'
+            }`}
+          >
             {nativeClient
-              ? '原生客户端 · 免 CORS 直连'
+              ? '原生直连'
               : preset.corsBrowserDirect
-                ? '支持纯浏览器直连'
-                : 'Web端建议配代理/桌面版直连'}
+                ? '支持浏览器直连'
+                : 'Web 端需代理'}
           </span>
         </div>
 
         <div className="grid-2">
           <div className="field">
-            <label className="field-label" htmlFor="byok-provider">模型服务商</label>
+            <label className="field-label" htmlFor="byok-provider">
+              模型服务商
+            </label>
             <select
               id="byok-provider"
               className="select"
@@ -298,7 +405,9 @@ export function SettingsView({
           </div>
 
           <div className="field">
-            <label className="field-label" htmlFor="byok-model">模型名称（Model）</label>
+            <label className="field-label" htmlFor="byok-model">
+              模型名称
+            </label>
             <input
               id="byok-model"
               className="input"
@@ -328,7 +437,7 @@ export function SettingsView({
           <div className="field">
             <div className="field-label">
               <label htmlFor="byok-apikey">
-                API Key {preset.apiKeyRequired ? '' : '（当前服务商可选）'}
+                API Key{preset.apiKeyRequired ? '' : '（可选）'}
               </label>
               {byok.apiKey && (
                 <button
@@ -338,10 +447,11 @@ export function SettingsView({
                   onClick={() => {
                     onClearApiKey();
                     setTestState({ status: 'idle', latencyMs: 0, hint: '', errorType: null });
+                    setByokTouched((t) => ({ ...t, apiKey: false }));
                   }}
                 >
                   <IconTrash size={12} />
-                  一键清除密钥
+                  清除密钥
                 </button>
               )}
             </div>
@@ -350,12 +460,16 @@ export function SettingsView({
                 id="byok-apikey"
                 type={showKey ? 'text' : 'password'}
                 autoComplete="off"
-                className={`input ${
-                  validation.errors.some((e) => e.includes('API Key')) ? 'is-error' : ''
-                }`}
-                placeholder={preset.apiKeyRequired ? '粘贴你的 API Key（如 sk-...）' : '本地 Ollama 可留空'}
+                className={`input ${showApiKeyError ? 'is-error' : ''}`}
+                placeholder={
+                  preset.apiKeyRequired ? '粘贴 API Key（仅存本地，不经平台）' : '本地模型可留空'
+                }
                 value={byok.apiKey || ''}
-                onChange={(e) => handleByokField('apiKey', e.target.value)}
+                onBlur={() => setByokTouched((t) => ({ ...t, apiKey: true }))}
+                onChange={(e) => {
+                  setByokTouched((t) => ({ ...t, apiKey: true }));
+                  handleByokField('apiKey', e.target.value);
+                }}
               />
               <button
                 type="button"
@@ -366,35 +480,33 @@ export function SettingsView({
                 {showKey ? <IconEyeOff size={15} /> : <IconEye size={15} />}
               </button>
             </div>
-            <span className="field-hint">
-              密钥仅保存在当前浏览器本地存储，请勿在公共电脑留存，导出备份时默认自动脱敏。
-            </span>
+            <span className="field-hint">仅存于当前设备，导出备份时默认脱敏</span>
           </div>
 
           <div className="field">
             <label className="field-label" htmlFor="byok-baseurl">
-              自定义接口 / 代理地址（Base URL）
+              接口 / 代理地址（Base URL）
             </label>
             <input
               id="byok-baseurl"
-              className={`input ${
-                validation.errors.some((e) => e.includes('接口地址')) ? 'is-error' : ''
-              }`}
-              placeholder={preset.baseUrl || 'https://your-worker.workers.dev/proxy/https://api.deepseek.com/v1'}
+              className={`input ${showBaseUrlError ? 'is-error' : ''}`}
+              placeholder={
+                preset.baseUrl || 'https://your-worker.workers.dev/proxy/https://api.deepseek.com/v1'
+              }
               value={byok.proxyUrl || byok.baseUrl || ''}
+              onBlur={() => setByokTouched((t) => ({ ...t, baseUrl: true }))}
               onChange={(e) => {
+                setByokTouched((t) => ({ ...t, baseUrl: true }));
                 onUpdateSettings({ byok: { baseUrl: e.target.value, proxyUrl: '' } });
               }}
             />
-            <span className="field-hint">
-              若遇浏览器 CORS 拦截，可填入自建 Cloudflare Worker 或 One-API 地址。
-            </span>
+            <span className="field-hint">遇 CORS 拦截时可填入自建代理地址</span>
           </div>
         </div>
 
-        <div className="field" style={{ maxWidth: 360 }}>
+        <div className="field" style={{ maxWidth: 320 }}>
           <label className="field-label" htmlFor="byok-max-tokens">
-            最大输出 Token（maxTokens）
+            最大输出 Token
           </label>
           <input
             id="byok-max-tokens"
@@ -402,84 +514,88 @@ export function SettingsView({
             min={MIN_MAX_TOKENS}
             max={MAX_MAX_TOKENS}
             step={512}
-            className={`input tabular ${
-              validation.errors.some((e) => e.includes('maxTokens')) ? 'is-error' : ''
-            }`}
+            className={`input tabular ${showMaxTokensError ? 'is-error' : ''}`}
             placeholder={String(DEFAULT_MAX_TOKENS)}
             value={byok.maxTokens ?? DEFAULT_MAX_TOKENS}
+            onBlur={() => setByokTouched((t) => ({ ...t, maxTokens: true }))}
             onChange={(e) => {
+              setByokTouched((t) => ({ ...t, maxTokens: true }));
               const raw = e.target.value;
               handleByokField('maxTokens', raw === '' ? '' : Number(raw));
             }}
           />
           <span className="field-hint">
-            默认 {DEFAULT_MAX_TOKENS}。deepseek-flash / R1 等推理模型的思考过程计入此额度，若提示截断或正文为空可调大至 32768。
+            推理模型（如 R1 / flash）思考过程计入额度，截断时可调大至 32768
           </span>
         </div>
 
-        {/* 实时校验错误或提示 */}
-        {validation.errors.length > 0 && (
-          <div style={{ fontSize: 12.5, color: 'var(--color-danger)', display: 'flex', alignItems: 'center', gap: 6 }}>
+        {showValidationSummary && (
+          <div
+            style={{
+              fontSize: 12.5,
+              color: 'var(--color-danger)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
             <IconAlert size={14} />
             <span>{validation.errors[0]}</span>
           </div>
         )}
 
-        {/* 测试连接按钮内态切换 + Worker 代码展开 */}
-        <div className="row-between" style={{ flexWrap: 'wrap', paddingTop: 4 }}>
-          <div className="row-wrap">
-            <button
-              type="button"
-              className={`btn ${
-                testState.status === 'success'
-                  ? 'btn-success-soft'
-                  : testState.status === 'error'
-                    ? 'btn-danger'
-                    : 'btn-primary'
-              }`}
-              style={{ minWidth: 156 }}
-              disabled={!validation.valid || testState.status === 'loading'}
-              aria-busy={testState.status === 'loading'}
-              onClick={handleTestConnection}
-            >
-              {testState.status === 'loading' && (
-                <>
-                  <span className="spinner" />
-                  正在检测…
-                </>
-              )}
-              {testState.status === 'success' && (
-                <>
-                  <IconCheck size={15} />
-                  连接成功 {testState.latencyMs}ms
-                </>
-              )}
-              {testState.status === 'error' && (
-                <>
-                  <IconAlert size={15} />
-                  测试失败 · 重试
-                </>
-              )}
-              {testState.status === 'idle' && '测试连接'}
-            </button>
+        <div className="row-wrap" style={{ paddingTop: 2 }}>
+          <button
+            type="button"
+            className={`btn ${
+              testState.status === 'success'
+                ? 'btn-success-soft'
+                : testState.status === 'error'
+                  ? 'btn-danger'
+                  : 'btn-primary'
+            }`}
+            style={{ minWidth: 148 }}
+            disabled={testState.status === 'loading'}
+            aria-busy={testState.status === 'loading'}
+            onClick={handleTestConnection}
+          >
+            {testState.status === 'loading' && (
+              <>
+                <span className="spinner" />
+                检测中…
+              </>
+            )}
+            {testState.status === 'success' && (
+              <>
+                <IconCheck size={15} />
+                已连通 {testState.latencyMs}ms
+              </>
+            )}
+            {testState.status === 'error' && (
+              <>
+                <IconAlert size={15} />
+                重试连接
+              </>
+            )}
+            {testState.status === 'idle' && '测试连接'}
+          </button>
 
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setShowWorkerCode((v) => !v)}
-            >
-              {showWorkerCode ? '收起 CORS 代理模板' : '查看 30 行 Cloudflare Worker 代理代码'}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setShowWorkerCode((v) => !v)}
+          >
+            {showWorkerCode ? '收起代理代码' : 'Cloudflare Worker 代理模板'}
+          </button>
         </div>
 
         {testState.status === 'error' && testState.hint && (
           <div
             style={{
               padding: '10px 12px',
-              borderRadius: 8,
+              borderRadius: 'var(--radius-sm)',
               background: 'var(--color-danger-soft)',
-              border: '1px solid var(--color-danger-border)',
+              borderLeft: '2px solid var(--color-danger)',
               color: 'var(--color-danger)',
               fontSize: 12.5,
               lineHeight: 1.6,
@@ -491,20 +607,17 @@ export function SettingsView({
         )}
 
         {showWorkerCode && (
-          <div className="card-subtle stack-sm">
+          <div className="subsection stack-sm">
             <div className="row-between">
-              <strong style={{ fontSize: 13 }}>Cloudflare Worker 白名单中转模板（免费额度可用）</strong>
+              <strong style={{ fontSize: 13 }}>Cloudflare Worker 白名单中转模板</strong>
               <button type="button" className="btn btn-secondary btn-sm" onClick={handleCopyWorker}>
                 复制代码
               </button>
             </div>
             <pre
+              className="card-subtle"
               style={{
                 margin: 0,
-                padding: 12,
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 8,
                 fontSize: 11.5,
                 fontFamily: 'var(--font-mono)',
                 overflowX: 'auto',
@@ -517,88 +630,29 @@ export function SettingsView({
         )}
       </section>
 
-      {/* 2. 阅读与刷题偏好 */}
+      {/* 3. 本地数据与自动落盘（用分割线替代嵌套框） */}
       <section className="card stack-md">
-        <h2 style={{ fontSize: 16, fontWeight: 620 }}>阅读与刷题偏好</h2>
-        <div className="grid-3">
-          <div className="field">
-            <span className="field-label">题目与材料字号</span>
-            <SegmentedTabs
-              ariaLabel="选择全局阅读字号"
-              value={ui.fontSize || 'md'}
-              onChange={(v) => onUpdateSettings({ ui: { fontSize: v } })}
-              options={[
-                { value: 'sm', label: '紧凑' },
-                { value: 'md', label: '标准' },
-                { value: 'lg', label: '大字' },
-              ]}
-            />
-          </div>
-
-          <div className="field">
-            <span className="field-label">刷题顶栏计时器</span>
-            <SegmentedTabs
-              ariaLabel="选择计时器默认显隐"
-              value={ui.showTimer ? 'show' : 'hide'}
-              onChange={(v) => onUpdateSettings({ ui: { showTimer: v === 'show' } })}
-              options={[
-                { value: 'hide', label: '默认隐藏' },
-                { value: 'show', label: '默认显示' },
-              ]}
-            />
-            <span className="field-hint">隐藏后仍会在后台静默记录单题耗时</span>
-          </div>
-
-          <div className="field">
-            <label className="field-label" htmlFor="pref-city">默认目标地市</label>
-            <select
-              id="pref-city"
-              className="select"
-              value={ui.targetCity || '全部'}
-              onChange={(e) => onUpdateSettings({ ui: { targetCity: e.target.value } })}
-            >
-              {FUJIAN_CITIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. 数据主权与全量备份 */}
-      <section className="card stack-md">
-        <div className="row-between">
-          <div>
-            <h2 style={{ fontSize: 16, fontWeight: 620 }}>本地数据与全量备份</h2>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              你的自导试卷、历次作答、错题本与偏好均保存在本地（存储引擎：{storageBackend}
-              {storageStatus?.persisted === true ? ' · 已获浏览器持久授权' : ''}）
-            </p>
-          </div>
+        <div className="row-between" style={{ flexWrap: 'wrap' }}>
+          <h2 className="section-heading">本地数据与备份</h2>
+          <span className="meta-text">
+            {storageBackend}
+            {storageStatus?.persisted === true ? ' · 已获持久授权' : ''}
+          </span>
         </div>
 
-        <label
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            fontSize: 13,
-            color: 'var(--text-secondary)',
-            cursor: 'pointer',
-          }}
-        >
+        <label className="toggle-label" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
           <input
             type="checkbox"
             checked={includeKeyInExport}
             onChange={(e) => setIncludeKeyInExport(e.target.checked)}
           />
-          导出备份时包含 API Key 明文（默认关闭以防误泄露）
+          <span>导出备份时包含 API Key 明文</span>
         </label>
 
         <div className="row-wrap">
           <button type="button" className="btn btn-secondary" onClick={handleExport}>
             <IconDownload size={15} />
-            导出全量 JSON 备份
+            导出 JSON 备份
           </button>
 
           <input
@@ -627,42 +681,45 @@ export function SettingsView({
             onClick={() => setResetModalOpen(true)}
           >
             <IconTrash size={15} />
-            重置全部本地数据
+            重置全部数据
           </button>
         </div>
 
-        {/* 自动落盘本地 JSON 文件（桌面端自动 / 浏览器绑定文件） */}
-        <div className="card-subtle stack-sm">
+        {/* 子区块：自动落盘本地 JSON 文件（分割线隔离，无内嵌边框盒） */}
+        <div className="subsection stack-sm">
           <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-            <strong style={{ fontSize: 13.5 }}>自动落盘本地 JSON 文件</strong>
-            {syncMode !== 'unsupported' && (
-              <span className={`badge ${SYNC_STATUS_BADGES[sync.status] || 'badge-neutral'}`}>
-                {SYNC_STATUS_LABELS[sync.status] || '待同步'}
-              </span>
-            )}
+            <strong style={{ fontSize: 14 }}>自动落盘本地文件</strong>
+            {syncMode !== 'unsupported' &&
+              (sync.status === 'needs_permission' ||
+                sync.status === 'error' ||
+                sync.status === 'synced' ||
+                sync.status === 'syncing') && (
+                <span className={`badge ${SYNC_STATUS_BADGES[sync.status] || 'badge-neutral'}`}>
+                  {SYNC_STATUS_LABELS[sync.status]}
+                </span>
+              )}
           </div>
 
           {syncMode === 'tauri' && (
             <>
-              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.65 }}>
-                桌面端会在每次刷题、交卷或修改设置后，自动把全量存档同步写入下方的本地文件（格式与「导出全量 JSON 备份」一致），可直接选择网盘同步目录。
+              <p className="meta-text" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                每次刷题、交卷或修改设置后自动写入下方本地 JSON 文件，可选网盘目录跨设备同步。
               </p>
-              <label
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)', cursor: 'pointer' }}
-              >
+              <label className="toggle-label" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                 <input
                   type="checkbox"
                   checked={sync.autoSyncEnabled !== false}
                   disabled={syncBusy}
                   onChange={(e) =>
-                    runSyncAction(() => localSync.setDesktopAutoSync(e.target.checked), e.target.checked ? '已开启本地文件自动落盘' : '已关闭自动落盘')
+                    runSyncAction(
+                      () => localSync.setDesktopAutoSync(e.target.checked),
+                      e.target.checked ? '已开启本地文件自动落盘' : '已关闭自动落盘'
+                    )
                   }
                 />
-                启用本地文件自动落盘
+                <span>启用本地文件自动落盘</span>
               </label>
-              <label
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)', cursor: 'pointer' }}
-              >
+              <label className="toggle-label" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                 <input
                   type="checkbox"
                   checked={Boolean(sync.includeApiKey)}
@@ -671,15 +728,15 @@ export function SettingsView({
                     runSyncAction(() => localSync.setIncludeApiKeyInSync(e.target.checked))
                   }
                 />
-                自动落盘时包含 API Key 明文（默认关闭，网盘同步目录请谨慎开启）
+                <span>自动落盘时包含 API Key 明文</span>
               </label>
-              <div style={{ fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.6 }}>
+              <div className="meta-text" style={{ lineHeight: 1.6 }}>
                 <div>
-                  当前文件：
+                  路径：
                   <code style={{ fontFamily: 'var(--font-mono)', wordBreak: 'break-all', userSelect: 'all' }}>
                     {sync.filePath || '读取中…'}
                   </code>
-                  {sync.isCustomDir ? '（自选目录）' : '（应用默认数据目录）'}
+                  {sync.isCustomDir ? '（自选目录）' : '（默认目录）'}
                 </div>
                 <div>上次写入：{formatSyncTime(sync.lastSyncedAt)}</div>
                 {sync.status === 'error' && sync.lastError && (
@@ -692,10 +749,10 @@ export function SettingsView({
                   className="btn btn-secondary btn-sm"
                   disabled={syncBusy}
                   onClick={() =>
-                    runSyncAction(() => localSync.chooseDesktopDirectory(), '已切换同步文件夹并完成写入')
+                    runSyncAction(() => localSync.chooseDesktopDirectory(), '已切换同步文件夹并写入')
                   }
                 >
-                  选择同步文件夹（支持网盘目录）
+                  选择同步文件夹
                 </button>
                 <button
                   type="button"
@@ -703,7 +760,7 @@ export function SettingsView({
                   disabled={syncBusy}
                   onClick={() => runSyncAction(() => localSync.openDesktopDirectory())}
                 >
-                  打开所在文件夹
+                  打开文件夹
                 </button>
                 <button
                   type="button"
@@ -737,8 +794,8 @@ export function SettingsView({
 
           {syncMode === 'web-fsa' && (
             <>
-              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.65 }}>
-                绑定一个本地 .json 文件后，每次刷题或修改设置都会自动同步写回该文件（与桌面端通用同一备份格式，可放在网盘目录）。浏览器重启后可能需要点击一次「恢复授权」。
+              <p className="meta-text" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                绑定本地 .json 文件后，刷题和设置变更自动写回该文件；浏览器重启后点击「恢复授权」即可继续同步。
               </p>
 
               {!sync.fileName && (
@@ -747,17 +804,19 @@ export function SettingsView({
                     type="button"
                     className="btn btn-primary btn-sm"
                     disabled={syncBusy}
-                    onClick={() => runSyncAction(() => localSync.bindWebNewFile(), '已绑定本地文件并完成写入')}
+                    onClick={() => runSyncAction(() => localSync.bindWebNewFile(), '已绑定本地文件并写入')}
                   >
-                    新建并绑定本地文件
+                    新建并绑定文件
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     disabled={syncBusy}
-                    onClick={() => runSyncAction(() => localSync.bindWebExistingFile(), '已绑定已有备份文件并合并同步')}
+                    onClick={() =>
+                      runSyncAction(() => localSync.bindWebExistingFile(), '已绑定已有备份并合并同步')
+                    }
                   >
-                    绑定已有备份文件
+                    绑定已有备份
                   </button>
                 </div>
               )}
@@ -767,15 +826,14 @@ export function SettingsView({
                   <div
                     style={{
                       padding: '9px 12px',
-                      borderRadius: 8,
+                      borderRadius: 'var(--radius-sm)',
                       background: 'var(--color-warning-soft)',
-                      border: '1px solid var(--color-warning-border)',
+                      borderLeft: '2px solid var(--color-warning)',
                       color: 'var(--color-warning)',
                       fontSize: 12.5,
-                      lineHeight: 1.6,
                     }}
                   >
-                    已绑定「{sync.fileName}」，但浏览器需要你重新授权读写后才能继续自动同步。
+                    已绑定「{sync.fileName}」，需重新授权读写权限以恢复自动同步。
                   </div>
                   <div className="row-wrap">
                     <button
@@ -784,7 +842,7 @@ export function SettingsView({
                       disabled={syncBusy}
                       onClick={() => runSyncAction(() => localSync.reconnectWebHandle(), '已恢复授权并同步')}
                     >
-                      一键恢复授权并同步
+                      恢复授权并同步
                     </button>
                     <button
                       type="button"
@@ -800,9 +858,7 @@ export function SettingsView({
 
               {sync.fileName && sync.status !== 'needs_permission' && (
                 <>
-                  <label
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)', cursor: 'pointer' }}
-                  >
+                  <label className="toggle-label" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                     <input
                       type="checkbox"
                       checked={Boolean(sync.includeApiKey)}
@@ -811,12 +867,14 @@ export function SettingsView({
                         runSyncAction(() => localSync.setIncludeApiKeyInSync(e.target.checked))
                       }
                     />
-                    自动落盘时包含 API Key 明文（默认关闭）
+                    <span>自动落盘时包含 API Key 明文</span>
                   </label>
-                  <div style={{ fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.6 }}>
+                  <div className="meta-text" style={{ lineHeight: 1.6 }}>
                     <div>
-                      已绑定文件：
-                      <code style={{ fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{sync.fileName}</code>
+                      已绑定：
+                      <code style={{ fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
+                        {sync.fileName}
+                      </code>
                     </div>
                     <div>上次写入：{formatSyncTime(sync.lastSyncedAt)}</div>
                     {sync.status === 'error' && sync.lastError && (
@@ -844,7 +902,9 @@ export function SettingsView({
                       type="button"
                       className="btn btn-secondary btn-sm"
                       disabled={syncBusy}
-                      onClick={() => runSyncAction(() => localSync.bindWebNewFile(), '已切换绑定文件并完成写入')}
+                      onClick={() =>
+                        runSyncAction(() => localSync.bindWebNewFile(), '已切换绑定文件并写入')
+                      }
                     >
                       切换文件
                     </button>
@@ -863,26 +923,20 @@ export function SettingsView({
           )}
 
           {syncMode === 'unsupported' && (
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.65 }}>
-              当前环境（Safari / Firefox / 手机浏览器 / Android 客户端）不支持自动写入本地文件。请定期使用上方「导出全量 JSON 备份」，或改用 Windows 桌面客户端 / Chrome / Edge 网页版。
+            <p className="meta-text" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+              当前浏览器不支持自动写入本地文件，请定期使用上方「导出 JSON 备份」或改用桌面端 / Chrome / Edge。
             </p>
           )}
         </div>
       </section>
 
-      {/* 4. 应用版本与客户端更新 */}
+      {/* 4. 版本与更新 */}
       <section className="card stack-md">
         <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div>
-            <h2 style={{ fontSize: 16, fontWeight: 620 }}>应用版本与客户端更新</h2>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              轻量检查 GitHub Releases 最新版本，手动确认后跳转下载或前往下载中心
-            </p>
-          </div>
-          <div className="row-wrap">
-            <span className="badge badge-neutral tabular">当前 v{resolvedVersion}</span>
-            <span className="badge badge-accent">{runtimeLabel}</span>
-          </div>
+          <h2 className="section-heading">版本与更新</h2>
+          <span className="meta-text tabular">
+            v{resolvedVersion} · {runtimeLabel}
+          </span>
         </div>
 
         <div className="row-wrap">
@@ -894,7 +948,7 @@ export function SettingsView({
             onClick={() => onCheckUpdate?.({ silent: false })}
           >
             {isCheckingUpdate ? <span className="spinner" /> : <IconRefresh size={14} />}
-            {isCheckingUpdate ? '正在检查…' : '检查更新'}
+            {isCheckingUpdate ? '检查中…' : '检查更新'}
           </button>
           <a
             href={onlineDownloadUrl}
@@ -903,31 +957,28 @@ export function SettingsView({
             className="btn btn-secondary btn-sm"
           >
             <IconDownload size={14} />
-            打开下载中心
+            下载中心
           </a>
         </div>
 
         {updateResult?.ok && updateResult.hasUpdate && (
-          <div className="card-subtle stack-sm">
+          <div className="subsection stack-sm">
             <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <strong style={{ fontSize: 14, color: 'var(--color-primary)' }}>
-                发现新版本 {updateResult.latestTag}
-              </strong>
-              {formatReleaseDate(updateResult.publishedAt) && (
-                <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
-                  发布于 {formatReleaseDate(updateResult.publishedAt)}
-                </span>
-              )}
+              <div className="row-wrap">
+                <span className="badge badge-accent">新版本 {updateResult.latestTag}</span>
+                {formatReleaseDate(updateResult.publishedAt) && (
+                  <span className="meta-text">
+                    发布于 {formatReleaseDate(updateResult.publishedAt)}
+                  </span>
+                )}
+              </div>
             </div>
 
             {updateResult.releaseNotes && (
               <pre
+                className="card-subtle"
                 style={{
                   margin: 0,
-                  padding: 10,
-                  borderRadius: 8,
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border-subtle)',
                   fontSize: 12.5,
                   fontFamily: 'inherit',
                   whiteSpace: 'pre-wrap',
@@ -943,21 +994,21 @@ export function SettingsView({
               <div
                 style={{
                   padding: '9px 12px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--radius-sm)',
                   background: 'var(--color-warning-soft)',
-                  border: '1px solid var(--color-warning-border)',
+                  borderLeft: '2px solid var(--color-warning)',
                   color: 'var(--color-warning)',
                   fontSize: 12.5,
                   lineHeight: 1.6,
                 }}
               >
-                <strong>升级提醒：</strong>升级前建议先点击上方「导出全量 JSON 备份」，若安装包签名不同需先卸载旧版（卸载会清空本地数据）。
+                升级前建议先导出 JSON 备份；签名不同需卸载旧版时本地数据会被清空。
               </div>
             )}
 
             {resolvedRuntime === 'web' && (
-              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                网页版会自动随 GitHub Pages 部署更新，如未生效请刷新页面；如需使用 EXE / APK 客户端，可前往下载中心获取最新版。
+              <p className="meta-text" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                网页版随托管自动更新，刷新即可；EXE / APK 客户端请前往下载中心获取。
               </p>
             )}
 
@@ -970,7 +1021,7 @@ export function SettingsView({
                   className="btn btn-primary btn-sm"
                 >
                   <IconDownload size={14} />
-                  下载新版安装程序 (.exe)
+                  下载安装程序 (.exe)
                   {formatAssetSize(updateResult.recommendedAsset.size)
                     ? ` · ${formatAssetSize(updateResult.recommendedAsset.size)}`
                     : ''}
@@ -985,7 +1036,7 @@ export function SettingsView({
                   className="btn btn-secondary btn-sm"
                 >
                   <IconDownload size={14} />
-                  下载绿色便携版 (.exe)
+                  下载便携版 (.exe)
                   {formatAssetSize(updateResult.portableAsset.size)
                     ? ` · ${formatAssetSize(updateResult.portableAsset.size)}`
                     : ''}
@@ -1016,7 +1067,7 @@ export function SettingsView({
                   )
                 }
               >
-                复制下载链接
+                复制链接
               </button>
 
               <a
@@ -1025,7 +1076,7 @@ export function SettingsView({
                 rel="noreferrer"
                 className="btn btn-ghost btn-sm"
               >
-                前往 GitHub Releases
+                GitHub Releases
               </a>
             </div>
           </div>
@@ -1042,7 +1093,7 @@ export function SettingsView({
             }}
           >
             <IconCheck size={15} />
-            <span>当前已是最新版本（v{updateResult.currentVersion}）</span>
+            <span>已是最新版本（v{updateResult.currentVersion}）</span>
           </div>
         )}
 
@@ -1051,9 +1102,9 @@ export function SettingsView({
             className="stack-sm"
             style={{
               padding: '10px 12px',
-              borderRadius: 8,
+              borderRadius: 'var(--radius-sm)',
               background: 'var(--color-danger-soft)',
-              border: '1px solid var(--color-danger-border)',
+              borderLeft: '2px solid var(--color-danger)',
               color: 'var(--color-danger)',
               fontSize: 12.5,
               lineHeight: 1.6,
@@ -1070,7 +1121,7 @@ export function SettingsView({
                 rel="noreferrer"
                 className="btn btn-secondary btn-sm"
               >
-                前往下载中心
+                下载中心
               </a>
               <a
                 href={updateResult.releasesUrl || releasesPageUrl}
@@ -1078,7 +1129,7 @@ export function SettingsView({
                 rel="noreferrer"
                 className="btn btn-secondary btn-sm"
               >
-                前往 GitHub Releases
+                GitHub Releases
               </a>
             </div>
           </div>
@@ -1109,34 +1160,33 @@ export function SettingsView({
         }
       >
         <p style={{ fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.7 }}>
-          此操作将清空所有自导试卷、历次交卷记录、自动错题本及 BYOK 设置（内置 2008–2026 福建历年真题库与考情库不受影响）。建议先点击「导出全量 JSON 备份」。
+          此操作将清空自导试卷、交卷记录、错题本与 BYOK 设置（内置题库与各省考情不受影响）。建议先导出 JSON 备份。
         </p>
       </Modal>
 
-      {/* EXE / APK 跨端打包说明弹窗 */}
+      {/* EXE / APK 跨端打包说明弹窗（用分割线替代嵌套框） */}
       <Modal
         open={packageModalOpen}
         onClose={() => setPackageModalOpen(false)}
-        title="跨端打包指南（Web / PWA / EXE / APK）"
-        subtitle="基于同一套 app/dist 静态构建产物，完整命令与配置详见 docs/03_跨端打包方案_Web_PWA_EXE_APK.md"
+        title="跨端打包说明"
       >
         <div className="stack-md" style={{ fontSize: 13.5, lineHeight: 1.7 }}>
-          <div className="card-subtle">
-            <strong>1. PWA 手机/电脑直接安装（零打包，立即可用）</strong>
+          <div>
+            <strong>1. PWA 安装</strong>
             <p style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
-              已配置 <code>manifest.json</code> 与离线缓存 <code>sw.js</code>。部署到任意 HTTPS 静态托管后，在手机 Safari/Chrome 点击「添加到主屏幕」即可像原生 App 一样全屏离线刷题。
+              已配置 <code>manifest.json</code> 与离线缓存 <code>sw.js</code>。在手机或桌面浏览器点击「添加到主屏幕」即可离线使用。
             </p>
           </div>
-          <div className="card-subtle">
-            <strong>2. Windows 轻量桌面版 EXE（已配置 Tauri 2，安装包约 5–10MB）</strong>
+          <div className="subsection">
+            <strong>2. Windows 桌面版（Tauri 2）</strong>
             <p style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
-              工程位于 <code>app/src-tauri/</code>，已集成 <code>@tauri-apps/plugin-http</code> 与中文 NSIS 安装向导，彻底绕开浏览器 CORS 限制，直连 DeepSeek、硅基流动、通义千问官方 API。
+              工程位于 <code>app/src-tauri/</code>，内置 <code>@tauri-apps/plugin-http</code> 免 CORS 直连模型接口。
             </p>
           </div>
-          <div className="card-subtle">
-            <strong>3. Android 安装包 APK（已配置 Capacitor 7 + 云端自动打包）</strong>
+          <div className="subsection">
+            <strong>3. Android 客户端（Capacitor 7）</strong>
             <p style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
-              运行 <code>npm run cap:prepare</code> 或触发 GitHub Actions 一键云端工作流，即可自动生成并签名 Android APK（已启用 <code>CapacitorHttp</code> 免代理直连模型接口），同时发布至直链下载页 <code>download.html</code>。
+              运行 <code>npm run cap:prepare</code> 或触发 GitHub Actions 云端工作流生成 APK（已启用 <code>CapacitorHttp</code>）。
             </p>
           </div>
         </div>

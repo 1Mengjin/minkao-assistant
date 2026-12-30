@@ -10,7 +10,7 @@ import validate_data
 
 def main() -> None:
     build_papers.main()
-    build_kaoqing.main()
+    build_kaoqing.main(["--province", "all"])
     validate_data.main()
 
 

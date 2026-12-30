@@ -2,11 +2,11 @@
 """
 清洗并构建福建真实考情与岗位数据库 -> app/public/data/fujian/kaoqing.json
 
-数据来源（均来自本地 2027届福建就业资料库）：
-1. 历年附件/2026省考职位表_华图转载.xlsx（4,082条2026福建省考真实招录岗位）
-2. 调研产出/2026-11-30_考情数据_官方.md & _fenbi.txt（10条2026省考官方实测进面分+报录比）
-3. 调研产出/P020260519312991803858.xlsx & _putian_raw.csv（23条2026莆田综合行政执法行测+申论官方实测进面分）
-4. 调研产出/_fj_bmrs.txt（2026福建11地市/省直真实报名过审统计，用于地市热度与平均报录比）
+数据来源（均来自同级目录 2027届福建就业资料库/ 与 考情原始归档/）：
+1. 2027届福建就业资料库/历年附件/2026省考职位表_华图转载.xlsx（4,082条2026福建省考真实招录岗位）
+2. 2027届福建就业资料库/调研产出/2026-11-30_考情数据_官方.md & _fenbi.txt（10条2026省考官方实测进面分+报录比）
+3. 考情原始归档/事业编_莆田_2025-2026/P020260519312991803858.xlsx & 清洗中间文本与CSV/_putian_raw.csv（23条2026莆田综合行政执法行测+申论官方实测进面分）
+4. 考情原始归档/清洗中间文本与CSV/_fj_bmrs.txt（2026福建11地市/省直真实报名过审统计，用于地市热度与平均报录比）
 
 诚实原则：
 - 所有来自本地官方公示的真实进面分标注 entryScoreEstimated: false；
@@ -16,25 +16,49 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
-import json
-import math
 import re
 from collections import defaultdict
 from pathlib import Path
 
 import openpyxl
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-WORKSPACE_DIR = ROOT_DIR.parent
+from build_province_kaoqing import build_known_provinces
+from province_utils import (
+    DATA_DIR,
+    DEFAULT_MODULE_WEIGHTS,
+    ROOT_DIR,
+    WORKSPACE_DIR,
+    build_score_distribution,
+    clean_major,
+    deterministic_jitter,
+    percentile,
+    resolve_input_path,
+    upsert_province_entry,
+    write_json,
+)
+
 FJ_DIR = WORKSPACE_DIR / "2027届福建就业资料库"
+ARCHIVE_DIR = WORKSPACE_DIR / "考情原始归档"
+_resolve_input = resolve_input_path
+
 
 XLSX_SHENGKAO = FJ_DIR / "历年附件" / "2026省考职位表_华图转载.xlsx"
-XLSX_PUTIAN_MS = FJ_DIR / "调研产出" / "P020260519312991803858.xlsx"
-CSV_PUTIAN_JOBS = FJ_DIR / "调研产出" / "_putian_raw.csv"
-TXT_FJ_BMRS = FJ_DIR / "调研产出" / "_fj_bmrs.txt"
-OUT_PATH = ROOT_DIR / "app" / "public" / "data" / "fujian" / "kaoqing.json"
+XLSX_PUTIAN_MS = _resolve_input(
+    ARCHIVE_DIR / "事业编_莆田_2025-2026" / "P020260519312991803858.xlsx",
+    FJ_DIR / "调研产出" / "P020260519312991803858.xlsx",
+)
+CSV_PUTIAN_JOBS = _resolve_input(
+    ARCHIVE_DIR / "清洗中间文本与CSV" / "_putian_raw.csv",
+    FJ_DIR / "调研产出" / "_putian_raw.csv",
+)
+TXT_FJ_BMRS = _resolve_input(
+    ARCHIVE_DIR / "清洗中间文本与CSV" / "_fj_bmrs.txt",
+    FJ_DIR / "调研产出" / "_fj_bmrs.txt",
+)
+OUT_PATH = DATA_DIR / "fujian" / "kaoqing.json"
 
 CITY_ORDER = [
     "省直",
@@ -311,22 +335,6 @@ def parse_putian_official_enforcement(xlsx_path: Path, pt_meta: dict) -> list[di
     return positions
 
 
-def clean_major(raw_major: str) -> str:
-    s = re.sub(r"\s+", " ", str(raw_major or "").strip())
-    if not s or s in ("不限", "专业不限"):
-        return "不限"
-    # 过长专业列表适当截断，控制 JSON 体积并保持关键大类可读
-    if len(s) > 48:
-        return s[:46].rstrip("、，,；;") + "等"
-    return s
-
-
-def deterministic_jitter(seed_str: str, amplitude: float = 1.6) -> float:
-    h = int(hashlib.md5(seed_str.encode("utf-8")).hexdigest()[:8], 16)
-    norm = (h / 0xFFFFFFFF) * 2.0 - 1.0  # [-1, 1]
-    return norm * amplitude
-
-
 def estimate_entry_score(
     pos_id: str,
     city: str,
@@ -598,17 +606,6 @@ def select_stratified_positions(
     return selected
 
 
-def percentile(sorted_vals: list[float], p: float) -> float:
-    if not sorted_vals:
-        return 0.0
-    k = (len(sorted_vals) - 1) * p
-    f = math.floor(k)
-    c = math.ceil(k)
-    if f == c:
-        return round(sorted_vals[int(k)], 1)
-    return round(sorted_vals[f] * (c - k) + sorted_vals[c] * (k - f), 1)
-
-
 def build_city_stats(
     positions: list[dict],
     city_full_counts: dict[str, int],
@@ -666,37 +663,8 @@ def build_city_stats(
     return stats
 
 
-def build_score_distribution(positions: list[dict]) -> list[dict]:
-    buckets = [
-        (100, 110, "100-110"),
-        (110, 120, "110-120"),
-        (120, 130, "120-130"),
-        (130, 140, "130-140"),
-        (140, 150, "140-150"),
-        (150, 160, "150-160"),
-    ]
-    total = len(positions)
-    dist = []
-    for idx, (lo, hi, label) in enumerate(buckets):
-        is_last = idx == len(buckets) - 1
-        if is_last:
-            cnt = sum(1 for p in positions if lo <= p["entryScore"] <= hi + 20)
-        else:
-            cnt = sum(1 for p in positions if lo <= p["entryScore"] < hi)
-        pct = round(cnt / total * 100.0, 1) if total > 0 else 0.0
-        dist.append(
-            {
-                "min": lo,
-                "max": hi,
-                "label": label,
-                "count": cnt,
-                "pct": pct,
-            }
-        )
-    return dist
-
-
-def main() -> None:
+def build_fujian_kaoqing(*, register_in_index: bool = True) -> dict:
+    """构建福建省真实考情数据包（保持原路径 app/public/data/fujian/kaoqing.json 零破坏）。"""
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     bmrs_stats = parse_fj_bmrs(TXT_FJ_BMRS)
@@ -711,7 +679,22 @@ def main() -> None:
     official_cnt = sum(1 for p in positions if not p["entryScoreEstimated"])
     estimated_cnt = sum(1 for p in positions if p["entryScoreEstimated"])
 
+    score_rule = {
+        "totalScale": 200,
+        "convertedScale": 100,
+        "scaleDivisor": 2,
+        "passLine200": 105,
+        "passLineXingce": 50,
+        "passLineLabel": "A类公共科目合格线",
+        "defaultShenlunAssumed": 65,
+        "note": "福建省考A类笔试按（行测+申论）200分制统计，最终成绩=笔试总分÷2+面试成绩；页面同时支持200分制与折算100分制双口径对照。2026年福建A类省考合格线为公共科目总分≥105分且行测≥50分。",
+        "moduleWeights": [dict(m) for m in DEFAULT_MODULE_WEIGHTS],
+    }
+
     payload = {
+        "provinceId": "fujian",
+        "provinceName": "福建省",
+        "provinceShortName": "福建",
         "updatedAt": "2026-12-02",
         "meta": {
             "totalTablePositions": sum(city_full_counts.values()),
@@ -724,34 +707,65 @@ def main() -> None:
                 "源自2026福建职位表4,082岗分层样本，按同地市层级与报考条件锚定实测基线估算，不冒充官方实测分）。"
             ),
         },
-        "scoreRule": {
-            "note": "福建省考A类笔试按（行测+申论）200分制统计，最终成绩=笔试总分÷2+面试成绩；页面同时支持200分制与折算100分制双口径对照。2026年福建A类省考合格线为公共科目总分≥105分且行测≥50分。",
-            "passLine200": 105,
-            "passLineXingce": 50,
-            "moduleWeights": [
-                {"id": "sec1", "name": "政治理论", "count": 20, "weight": 0.7, "gainPerQ": 0.7, "difficulty": "中"},
-                {"id": "sec2", "name": "常识判断", "count": 15, "weight": 0.6, "gainPerQ": 0.6, "difficulty": "难"},
-                {"id": "sec3", "name": "言语理解", "count": 30, "weight": 0.8, "gainPerQ": 0.8, "difficulty": "中"},
-                {"id": "sec4", "name": "数量关系", "count": 10, "weight": 1.0, "gainPerQ": 1.0, "difficulty": "难"},
-                {"id": "sec5", "name": "判断推理", "count": 30, "weight": 0.9, "gainPerQ": 0.9, "difficulty": "中"},
-                {"id": "sec6", "name": "资料分析", "count": 15, "weight": 1.067, "gainPerQ": 1.07, "difficulty": "易提分"},
-            ],
-        },
+        "scoreRule": score_rule,
         "cityStats": city_stats,
         "scoreDistribution": score_dist,
         "positions": positions,
     }
 
-    OUT_PATH.write_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    size_kb = OUT_PATH.stat().st_size / 1024
+    size_kb = write_json(OUT_PATH, payload, compact=True)
+
+    if register_in_index:
+        upsert_province_entry(
+            {
+                "id": "fujian",
+                "name": "福建省",
+                "shortName": "福建",
+                "examSystem": "全国多省联考（福建卷）",
+                "defaultCity": "福州",
+                "cities": [cs["city"] for cs in city_stats],
+                "scoreRule": score_rule,
+                "capabilities": {
+                    "hasKaoqing": True,
+                    "hasTrends": (DATA_DIR / "fujian" / "exam_trends.json").exists(),
+                    "hasPapers": (DATA_DIR / "papers" / "index.json").exists(),
+                    "hasBanks": (DATA_DIR / "banks" / "index.json").exists(),
+                },
+                "dataPaths": {
+                    "kaoqing": "data/fujian/kaoqing.json",
+                    "trends": "data/fujian/exam_trends.json",
+                    "papersIndex": "data/papers/index.json",
+                    "banksIndex": "data/banks/index.json",
+                },
+            }
+        )
+
     print(
-        f"[build_kaoqing] OK: total_positions={len(positions)} "
+        f"[build_kaoqing] OK (fujian): total_positions={len(positions)} "
         f"(official={official_cnt}, estimated={estimated_cnt}), "
         f"cities={len(city_stats)}, size={size_kb:.1f}KB"
     )
+    return payload
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="构建福建及多省考情数据库并同步 provinces.json")
+    parser.add_argument(
+        "--province",
+        default="all",
+        help="指定构建省份 ID（fujian / liaoning / all），默认 all",
+    )
+    args = parser.parse_args(argv)
+    target = args.province.strip().lower()
+
+    if target in ("all", "fujian"):
+        build_fujian_kaoqing(register_in_index=True)
+    if target == "all":
+        build_known_provinces("all")
+    elif target != "fujian":
+        built = build_known_provinces(target)
+        if not built:
+            raise SystemExit(f"未找到省份 '{target}' 的可用种子数据配置")
 
 
 if __name__ == "__main__":

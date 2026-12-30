@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   analyzeXingceAttempt,
+  analyzeProvincePositioning,
   analyzeFujianPositioning,
   buildImprovementAdvice,
   classifyPositionTier,
@@ -342,4 +343,74 @@ test('analyzeXingceAttempt 与 Markdown 导出兼容 topic/wrongbook 模式及�
   const slMd = exportShenlunMarkdown(histShenlun, { shenlunAnswers: { 1: '答1', 2: '答2', 3: '答3' } });
   assert.ok(slMd.includes('2021福建申论县级卷'));
   assert.ok(slMd.includes('不超过300字'));
+});
+
+test('analyzeProvincePositioning 动态读取非福建省份 scoreRule、moduleWeights 与合格线且保持 analyzeFujianPositioning 兼容', () => {
+  assert.equal(analyzeFujianPositioning, analyzeProvincePositioning);
+
+  const mockLiaoning = {
+    provinceId: 'liaoning',
+    provinceName: '辽宁省',
+    scoreRule: {
+      totalScale: 200,
+      convertedScale: 100,
+      scaleDivisor: 2,
+      passLine200: 95,
+      passLineXingce: 45,
+      passLineLabel: '辽宁公共科目最低合格线',
+      defaultShenlunAssumed: 62,
+      moduleWeights: [
+        { id: 'sec6', name: '资料分析', count: 20, weight: 1.0, gainPerQ: 1.0, difficulty: '易提分' },
+        { id: 'sec5', name: '判断推理', count: 35, weight: 0.85, gainPerQ: 0.85, difficulty: '中' },
+      ],
+    },
+    cityStats: [
+      { city: '沈阳', avgEntryScore: 132, medianEntryScore: 132, p25: 128, p75: 136, minEntryScore: 120, maxEntryScore: 145, positionCount: 2 },
+    ],
+    positions: [
+      { id: 'ln-1', city: '沈阳', department: '沈阳市财政局', jobTitle: '一级科员', category: '省考市直', education: '本科及以上', major: '财政学类', freshGradOnly: false, entryScore: 136.0, entryScoreEstimated: false },
+      { id: 'ln-2', city: '沈阳', department: '法库县乡镇', jobTitle: '综合岗', category: '省考乡镇', education: '本科及以上', major: '不限', freshGradOnly: false, entryScore: 124.0, entryScoreEstimated: true },
+    ],
+  };
+
+  // 仅传入行测分时应按该省 defaultShenlunAssumed (62) 暂估申论
+  const res = analyzeProvincePositioning(mockLiaoning, {
+    xingceScore: 70,
+    targetPositionId: 'ln-1',
+  });
+  assert.equal(res.province.id, 'liaoning');
+  assert.equal(res.score.shenlunAssumed, true);
+  assert.equal(res.score.shenlunScore, 62);
+  assert.equal(res.score.score200, 132);
+  assert.equal(res.score.passedLine, true);
+  assert.equal(res.score.passLine200, 95);
+  assert.equal(res.score.passLineLabel, '辽宁公共科目最低合格线');
+  // 差 4 分，按辽宁资料分析 gainPerQ=1.0 应为多对 4 题
+  assert.ok(res.targetAdvice.headline.includes('资料分析多对 4 题'), res.targetAdvice.headline);
+
+  // 低于辽宁合格线 (95) 时 passedLine 为 false
+  const lowRes = analyzeProvincePositioning(mockLiaoning, { totalScore200: 90 });
+  assert.equal(lowRes.score.passedLine, false);
+});
+
+test('集成测试：真实 provinces/liaoning/kaoqing.json (945岗/15考区) 定位计算无 NaN 且口径合理', () => {
+  const lnPath = path.resolve(__dirname, '../public/data/provinces/liaoning/kaoqing.json');
+  assert.ok(fs.existsSync(lnPath), '缺少辽宁真实考情包');
+  const lnKaoqing = JSON.parse(fs.readFileSync(lnPath, 'utf-8'));
+
+  const res = analyzeProvincePositioning(lnKaoqing, {
+    xingceScore: 62,
+    shenlunScore: 65,
+    filters: { city: '沈阳', onlyOfficialScore: true },
+  });
+  assert.equal(res.province.id, 'liaoning');
+  assert.equal(res.totalEvaluatedPositions, lnKaoqing.positions.length);
+  assert.equal(res.cityRankings.length, 15);
+  assert.equal(res.score.passLine200, 100);
+  assert.equal(res.score.passedLine, true);
+  assert.equal(res.positions.length, 110); // 沈阳 110 岗全官方实测
+  assert.ok(res.positions.every((p) => !p.entryScoreEstimated));
+  for (const c of res.cityRankings) {
+    assert.ok(Number.isFinite(c.percentile), `${c.city} percentile 非有限数`);
+  }
 });

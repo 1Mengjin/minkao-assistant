@@ -6,8 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 import {
   DEFAULT_FJ_SECTIONS,
+  DEFAULT_XINGCE_SECTIONS,
   normalizeAnswer,
   validatePaper,
+  validateProvincesIndex,
+  validateKaoqingData,
   slicePaperBySections,
 } from '../src/core/schema.js';
 
@@ -373,4 +376,65 @@ test('集成校验：全量内置 papers/index.json 中的每份试卷均通过 
     const res = validatePaper(paper);
     assert.equal(res.valid, true, `试卷 ${meta.id} 校验存在 Error: ${res.errors.join('; ')}`);
   }
+});
+
+test('validateProvincesIndex 与 validateKaoqingData 校验多省配置与考情数据诚实口径', () => {
+  assert.equal(DEFAULT_XINGCE_SECTIONS, DEFAULT_FJ_SECTIONS);
+
+  const badIndex = validateProvincesIndex({
+    version: '1.0',
+    defaultProvinceId: 'missing',
+    provinces: [
+      {
+        id: 'Bad ID',
+        name: '测试省',
+        shortName: '测试',
+        cities: [],
+        scoreRule: {},
+        capabilities: { hasKaoqing: true, hasTrends: false, hasPapers: false, hasBanks: false },
+        dataPaths: { kaoqing: null, trends: null, papersIndex: null, banksIndex: null },
+      },
+    ],
+  });
+  assert.equal(badIndex.valid, false);
+  assert.ok(badIndex.errors.some((e) => e.includes('slug')));
+  assert.ok(badIndex.errors.some((e) => e.includes('dataPaths.kaoqing')));
+  assert.ok(badIndex.errors.some((e) => e.includes('defaultProvinceId')));
+
+  // 真实福建考情通过通用 validateKaoqingData
+  const fjKqPath = path.join(DATA_DIR, 'fujian/kaoqing.json');
+  if (fs.existsSync(fjKqPath)) {
+    const fjKq = JSON.parse(fs.readFileSync(fjKqPath, 'utf-8'));
+    const fjRes = validateKaoqingData(fjKq);
+    assert.equal(fjRes.valid, true, fjRes.errors.join('; '));
+    assert.equal(fjRes.stats.cityCount, 11);
+  }
+
+  // 估算岗位未说明估算口径应报错
+  const dishonestKq = validateKaoqingData({
+    updatedAt: '2026-12-30',
+    scoreRule: { moduleWeights: [{ id: 'sec6', name: '资料分析', weight: 1.0 }] },
+    cityStats: [
+      { city: '沈阳', avgEntryScore: 130, medianEntryScore: 130, p25: 128, p75: 132, minEntryScore: 125, maxEntryScore: 135, dataNote: '测试' },
+    ],
+    scoreDistribution: [{ min: 120, max: 140, label: '120-140', count: 1, pct: 100 }],
+    positions: [
+      {
+        id: 'ln-bad',
+        city: '沈阳',
+        department: '某单位',
+        jobTitle: '科员',
+        category: '省考',
+        recruitCount: 1,
+        major: '不限',
+        education: '本科及以上',
+        freshGradOnly: false,
+        entryScore: 130,
+        entryScoreEstimated: true,
+        source: '官网职位表',
+      },
+    ],
+  });
+  assert.equal(dishonestKq.valid, false);
+  assert.ok(dishonestKq.errors.some((e) => e.includes('估算')));
 });

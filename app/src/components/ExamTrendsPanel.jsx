@@ -5,7 +5,7 @@ import {
   SegmentedTabs,
   SkeletonList,
 } from './UI.jsx';
-import { IconChart, IconChevronDown, IconChevronRight } from './Icons.jsx';
+import { IconChart, IconChevronDown, IconChevronRight, IconPlus } from './Icons.jsx';
 
 const MODULE_ORDER = ['sec4', 'sec5', 'sec3', 'sec6', 'sec2', 'sec1', 'shenlun'];
 const RANGE_ORDER = [
@@ -34,10 +34,14 @@ export function ExamTrendsPanel({
   data,
   loading,
   error,
+  provinceName = '',
+  hasTrends = true,
+  hasBanks = true,
   onRetry,
   onStartTopicPractice,
   startingTopic = false,
   onGoShenlunPractice,
+  onOpenImport,
 }) {
   const orderedModules = useMemo(() => sortModules(data?.modules), [data?.modules]);
 
@@ -54,12 +58,14 @@ export function ExamTrendsPanel({
     }
   }, [startingTopic]);
 
-  // 若默认模块不在返回列表中，回退至首个可用模块
+  // 切换省份或模块列表变化时，对齐首个可用模块与有效时间窗口
   useEffect(() => {
     if (orderedModules.length === 0) return;
     if (!orderedModules.some((m) => m.id === moduleId)) {
       setModuleId(orderedModules.some((m) => m.id === 'sec4') ? 'sec4' : orderedModules[0].id);
     }
+    setExpandedKey(null);
+    setShowAll(false);
   }, [orderedModules, moduleId]);
 
   const activeModule = useMemo(
@@ -68,15 +74,30 @@ export function ExamTrendsPanel({
   );
 
   const isShenlun = activeModule?.subject === 'shenlun' || activeModule?.id === 'shenlun';
-  const effectiveMode = isShenlun ? 'subTypes' : viewMode;
 
   const rangeOptions = useMemo(() => {
     const rangesMeta = data?.ranges;
     if (!rangesMeta) return RANGE_ORDER;
-    return RANGE_ORDER.filter((opt) => Boolean(rangesMeta[opt.value]));
+    const valid = RANGE_ORDER.filter((opt) => Boolean(rangesMeta[opt.value]));
+    return valid.length > 0 ? valid : RANGE_ORDER;
   }, [data?.ranges]);
 
-  const rangeData = activeModule?.byRange?.[rangeKey] || null;
+  const effectiveRangeKey = useMemo(() => {
+    if (activeModule?.byRange?.[rangeKey]) return rangeKey;
+    const firstValid = rangeOptions.find((r) => activeModule?.byRange?.[r.value]);
+    return firstValid?.value || Object.keys(activeModule?.byRange || {})[0] || rangeKey;
+  }, [activeModule, rangeKey, rangeOptions]);
+
+  const rangeData = activeModule?.byRange?.[effectiveRangeKey] || null;
+
+  const hasKnowledgePoints = Array.isArray(rangeData?.knowledgePoints) && rangeData.knowledgePoints.length > 0;
+  const hasSubTypes = Array.isArray(rangeData?.subTypes) && rangeData.subTypes.length > 0;
+  const effectiveMode = isShenlun
+    ? 'subTypes'
+    : viewMode === 'knowledgePoints' && !hasKnowledgePoints && hasSubTypes
+      ? 'subTypes'
+      : viewMode;
+
   const items = useMemo(() => {
     if (!rangeData) return [];
     const list = effectiveMode === 'knowledgePoints' ? rangeData.knowledgePoints : rangeData.subTypes;
@@ -121,12 +142,30 @@ export function ExamTrendsPanel({
       sectionName: activeModule.name,
       subType: isKp ? 'all' : item.filterValue,
       knowledgePoint: isKp ? item.filterValue : 'all',
-      yearRange: rangeKey,
+      yearRange: effectiveRangeKey,
       count: 20,
       order: 'shuffle',
       prioritizeUnseen: true,
     });
   };
+
+  if (!hasTrends) {
+    return (
+      <EmptyState
+        icon={<IconChart size={20} />}
+        title={`${provinceName || '当前省份'}暂未内置逐题考频统计`}
+        description="本省暂未完成逐题考点标注，为保证数据真实不做估算填充。你可以先查看本省岗位进面线，或导入本省真题直接练习。"
+        action={
+          onOpenImport ? (
+            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenImport}>
+              <IconPlus size={14} />
+              导入{provinceName ? `${provinceName}` : '本省'}试卷
+            </button>
+          ) : null
+        }
+      />
+    );
+  }
 
   if (loading) {
     return <SkeletonList count={2} />;
@@ -135,8 +174,8 @@ export function ExamTrendsPanel({
   if (error || !data) {
     return (
       <ErrorState
-        title="命题与考频数据加载失败"
-        description={error || '未能读取 data/fujian/exam_trends.json'}
+        title={`${provinceName || ''}命题与考频数据加载失败`}
+        description={error || '未能读取该省命题考频数据文件'}
         onRetry={onRetry}
       />
     );
@@ -146,10 +185,15 @@ export function ExamTrendsPanel({
     return (
       <EmptyState
         icon={<IconChart size={20} />}
-        title="暂无命题与考频数据"
-        description="当前数据集中未包含可用科目统计。"
+        title="暂无命题与考频条目"
+        description={data?.meta?.honestyNote || '当前数据集中未包含可用科目统计。'}
         action={
-          onRetry ? (
+          onOpenImport ? (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenImport}>
+              <IconPlus size={14} />
+              导入本省试卷
+            </button>
+          ) : onRetry ? (
             <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
               重新加载
             </button>
@@ -166,10 +210,11 @@ export function ExamTrendsPanel({
     Number.isFinite(totalCount) &&
     totalCount > 0 &&
     annotatedCount < totalCount;
+  const canLaunchTopic = Boolean(!isShenlun && hasBanks && onStartTopicPractice);
 
   return (
-    <section className="card trends-panel stack-md" aria-label="福建历年命题与考频">
-      {/* 1. 顶栏控制区：7 模块切换胶囊 + 时间窗口 */}
+    <section className="card trends-panel stack-md" aria-label={`${provinceName || ''}命题与考频`}>
+      {/* 1. 顶栏控制区：模块切换 + 时间窗口 */}
       <div className="trends-toolbar">
         <div className="trends-module-scroll" role="tablist" aria-label="选择科目模块">
           {orderedModules.map((mod) => {
@@ -190,58 +235,65 @@ export function ExamTrendsPanel({
         </div>
 
         <div className="trends-controls-sub">
-          <SegmentedTabs
-            ariaLabel="切换年份统计窗口"
-            value={rangeKey}
-            onChange={handleSelectRange}
-            options={rangeOptions.length > 0 ? rangeOptions : RANGE_ORDER}
-          />
+          {rangeOptions.length > 1 ? (
+            <SegmentedTabs
+              ariaLabel="切换年份统计窗口"
+              value={effectiveRangeKey}
+              onChange={handleSelectRange}
+              options={rangeOptions}
+            />
+          ) : (
+            <span className="meta-text">{rangeOptions[0]?.label || '全部年份'}</span>
+          )}
 
-          {/* 2. 行测副切换（高频考点 / 细分题型），申论仅展示静态标签 */}
           {isShenlun ? (
             <span className="trends-mode-static">历年大题题型</span>
-          ) : (
+          ) : hasKnowledgePoints && hasSubTypes ? (
             <div className="trends-mode-switch" role="group" aria-label="切换统计维度">
               <button
                 type="button"
-                className={`trends-mode-btn ${viewMode === 'knowledgePoints' ? 'is-active' : ''}`}
-                aria-pressed={viewMode === 'knowledgePoints'}
+                className={`trends-mode-btn ${effectiveMode === 'knowledgePoints' ? 'is-active' : ''}`}
+                aria-pressed={effectiveMode === 'knowledgePoints'}
                 onClick={() => handleSelectMode('knowledgePoints')}
               >
                 高频考点
               </button>
               <button
                 type="button"
-                className={`trends-mode-btn ${viewMode === 'subTypes' ? 'is-active' : ''}`}
-                aria-pressed={viewMode === 'subTypes'}
+                className={`trends-mode-btn ${effectiveMode === 'subTypes' ? 'is-active' : ''}`}
+                aria-pressed={effectiveMode === 'subTypes'}
                 onClick={() => handleSelectMode('subTypes')}
               >
                 细分题型
               </button>
             </div>
+          ) : (
+            <span className="trends-mode-static">
+              {effectiveMode === 'knowledgePoints' ? '高频考点' : '细分题型'}
+            </span>
           )}
         </div>
       </div>
 
-      {/* 3. 一行 13px 轻底摘要条 */}
+      {/* 2. 简洁摘要条（无边框嵌套，左侧色线） */}
       {rangeData?.summary && (
         <div className="trends-summary-bar" role="status">
           {rangeData.summary}
         </div>
       )}
 
-      {/* 4. 排行列表（默认 Top 8） */}
+      {/* 3. 细线分隔排行列表（默认 Top 8） */}
       {items.length === 0 ? (
         <EmptyState
           icon={<IconChart size={20} />}
           title="该窗口下暂无统计条目"
-          description="可尝试切换至「全部」年份窗口或切换其他统计维度查看。"
+          description="切换年份窗口或科目维度后查看。"
         />
       ) : (
         <div className="trends-list-wrap">
           <div className="trends-list" role="list">
             {visibleItems.map((item) => {
-              const rowKey = getRowKey(activeModule.id, rangeKey, effectiveMode, item);
+              const rowKey = getRowKey(activeModule.id, effectiveRangeKey, effectiveMode, item);
               const isExpanded = expandedKey === rowKey;
               const isPending = startingTopic && pendingKey === rowKey;
               const count = Number(item.count) || 0;
@@ -250,12 +302,14 @@ export function ExamTrendsPanel({
               const totalYears = Number(item.totalYears ?? rangeData?.yearCount) || 0;
               const barWidth = maxCount > 0 && count > 0 ? Math.max(4, Math.min(100, (count / maxCount) * 100)) : 0;
               const byYear = Array.isArray(item.byYear) ? item.byYear : [];
-              const compactYear = rangeKey === 'all' || byYear.length > 6;
+              const maxYearHit = byYear.reduce((m, b) => Math.max(m, Number(b.count) || 0), 0);
+              const compactYear = effectiveRangeKey === 'all' || byYear.length > 6;
               const showParent =
                 effectiveMode === 'knowledgePoints' &&
                 !isShenlun &&
                 item.parentSubType &&
                 item.parentSubType !== item.name;
+              const hasCountStats = count > 0 || totalYears > 0;
 
               return (
                 <div
@@ -263,14 +317,13 @@ export function ExamTrendsPanel({
                   role="listitem"
                   className={`trends-row-card ${isExpanded ? 'is-expanded' : ''}`}
                 >
-                  <div className={`trends-row ${isShenlun ? 'is-no-action' : ''}`}>
+                  <div className={`trends-row ${!canLaunchTopic ? 'is-no-action' : ''}`}>
                     <button
                       type="button"
                       className="trends-row-main"
                       aria-expanded={isExpanded}
                       onClick={() => setExpandedKey(isExpanded ? null : rowKey)}
                     >
-                      {/* 视觉组 ① 名称 + 可选 parentSubType */}
                       <span className="trends-col-name">
                         <span className={`trends-chevron ${isExpanded ? 'is-open' : ''}`} aria-hidden="true">
                           <IconChevronDown size={14} />
@@ -281,22 +334,24 @@ export function ExamTrendsPanel({
                         )}
                       </span>
 
-                      {/* 视觉组 ② 极细青黛进度条 + 等宽统计文字 */}
-                      <span className="trends-col-stats">
-                        <span className="trends-bar-track" aria-hidden="true">
-                          <span
-                            className="trends-bar-fill"
-                            style={{ width: `${barWidth}%` }}
-                          />
+                      {hasCountStats && (
+                        <span className="trends-col-stats">
+                          <span className="trends-bar-track" aria-hidden="true">
+                            <span
+                              className="trends-bar-fill"
+                              style={{ width: `${barWidth}%` }}
+                            />
+                          </span>
+                          <span className="trends-stat-text tabular">
+                            {count > 0 ? `${count}题` : ''}
+                            {pct > 0 ? `${count > 0 ? ' · ' : ''}${pct.toFixed(1)}%` : ''}
+                            {totalYears > 0 ? ` · ${yearHits}/${totalYears}年` : ''}
+                          </span>
                         </span>
-                        <span className="trends-stat-text tabular">
-                          {count}题 · {pct.toFixed(1)}% · {yearHits}/{totalYears}年
-                        </span>
-                      </span>
+                      )}
                     </button>
 
-                    {/* 视觉组 ③ 右侧轻按钮「刷专项」（仅行测） */}
-                    {!isShenlun && (
+                    {canLaunchTopic && (
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm trends-action-btn"
@@ -316,23 +371,35 @@ export function ExamTrendsPanel({
                     )}
                   </div>
 
-                  {/* 原地展开逐年出题分布小格 */}
+                  {/* 展开逐年出题热力分布格 */}
                   {isExpanded && (
                     <div className="trends-year-panel">
+                      {item.note && (
+                        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: byYear.length > 0 ? 8 : 0 }}>
+                          {item.note}
+                        </p>
+                      )}
                       {byYear.length === 0 ? (
-                        <span className="trends-year-empty">暂无逐年分布明细</span>
+                        !item.note && <span className="trends-year-empty">暂无逐年分布明细</span>
                       ) : (
-                        <div className={`trends-year-grid ${compactYear ? 'is-compact' : ''} ${byYear.length === 5 ? 'is-five' : ''}`}>
+                        <div
+                          className={`trends-year-grid ${compactYear ? 'is-compact' : ''} ${
+                            byYear.length === 5 ? 'is-five' : ''
+                          }`}
+                        >
                           {byYear.map((b) => {
-                            const hit = (Number(b.count) || 0) > 0;
+                            const c = Number(b.count) || 0;
+                            const isStrong = maxYearHit >= 3 && c >= Math.ceil(maxYearHit * 0.65);
                             const yearText = compactYear
-                              ? `'${String(b.year).slice(-2)}: ${b.count}`
-                              : `${b.year}: ${b.count}`;
+                              ? `'${String(b.year).slice(-2)}: ${c}`
+                              : `${b.year}: ${c}`;
                             return (
                               <span
                                 key={b.year}
-                                className={`trends-year-cell tabular ${hit ? 'is-hit' : ''}`}
-                                title={`${b.year}年：${b.count}题`}
+                                className={`trends-year-cell tabular ${
+                                  isStrong ? 'is-hit-strong' : c > 0 ? 'is-hit' : ''
+                                }`}
+                                title={`${b.year}年：${c}题`}
                               >
                                 {yearText}
                               </span>
@@ -347,7 +414,6 @@ export function ExamTrendsPanel({
             })}
           </div>
 
-          {/* 展开其余 N 项 / 申论底部单一入口 */}
           {(hiddenCount > 0 || isShenlun) && (
             <div className="trends-list-footer">
               {hiddenCount > 0 && (
@@ -375,7 +441,7 @@ export function ExamTrendsPanel({
         </div>
       )}
 
-      {/* 5. 底部 1 行 12px 诚实口径说明 */}
+      {/* 4. 底部 1 行诚实口径说明 */}
       {(data.meta?.honestyNote || showWindowAnnotationHint) && (
         <p className="trends-honesty-note tabular">
           {data.meta?.honestyNote || ''}

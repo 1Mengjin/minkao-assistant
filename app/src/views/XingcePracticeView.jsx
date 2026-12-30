@@ -29,7 +29,7 @@ function formatQuestionSource(q) {
   if (!q) return '';
   const base =
     q.sourceShortTitle ||
-    (q.year ? `${q.year} 福建行测` : '') ||
+    (q.year ? `${q.year} ${q.province || ''}行测`.replace(/\s+/g, ' ') : '') ||
     q.sourcePaperTitle ||
     '';
   const qidText = q.sourceQid !== undefined && q.sourceQid !== null && q.sourceQid !== '' ? `第${q.sourceQid}题` : '';
@@ -517,18 +517,13 @@ export function XingcePracticeView({
           </div>
         </header>
 
-        <main className="main-container stack-lg">
-          {/* 顶部成绩诊断主卡 */}
+        <main className="main-container page-sections">
+          {/* 顶部成绩诊断主卡（无眉标、无卡片套卡片） */}
           <section className="card stack-md">
             <div className="row-between" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
               <div>
-                <span className="badge badge-accent">交卷诊断完成</span>
-                <h1 className="page-title" style={{ marginTop: 8 }}>
-                  {paper.title}
-                </h1>
-                <p className="page-subtitle">
-                  已同步将错题与存疑题归档至「复盘 · 自动错题本」
-                </p>
+                <h1 className="page-title">{paper.title}</h1>
+                <p className="page-subtitle">错题与存疑题已自动归档至错题本</p>
               </div>
               <div className="row-wrap">
                 {isTopicMode && typeof onRestartTopic === 'function' && (
@@ -556,61 +551,61 @@ export function XingcePracticeView({
                   className={`btn ${isTopicMode ? 'btn-secondary' : 'btn-primary'}`}
                   onClick={() => onJumpToKaoqing({ xingceScore: analysis.weightedScore })}
                 >
-                  去福建考情定位选岗
+                  去考情定位选岗
                   <IconArrowRight size={15} />
                 </button>
               </div>
             </div>
 
-            <div className="grid-4">
-              <div className="kpi-card">
-                <span className="kpi-label">模块权重估分</span>
-                <strong className="kpi-value tabular" style={{ color: 'var(--color-primary)' }}>
+            <div className="metric-strip-4">
+              <div className="metric-cell">
+                <span className="metric-label">模块权重估分</span>
+                <strong className="metric-value-hero tabular">
                   {analysis.weightedScore.toFixed(1)}
                   <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-muted)' }}> / 100</span>
                 </strong>
-                <span className="kpi-sub tabular">等权得分 {analysis.equalScore.toFixed(1)} 分</span>
+                <span className="metric-sub tabular">等权 {analysis.equalScore.toFixed(1)} 分</span>
               </div>
 
-              <div className="kpi-card">
-                <span className="kpi-label">争议题估分区间</span>
-                <strong className="kpi-value tabular">
+              <div className="metric-cell">
+                <span className="metric-label">争议题区间</span>
+                <strong className="metric-value tabular">
                   {analysis.scoreRange.hasDisputedRange
                     ? `${analysis.scoreRange.minScore.toFixed(1)}–${analysis.scoreRange.maxScore.toFixed(1)}`
                     : `${analysis.weightedScore.toFixed(1)}`}
                 </strong>
-                <span className="kpi-sub">
+                <span className="metric-sub">
                   {analysis.scoreRange.disputedCount > 0
                     ? `含 ${analysis.scoreRange.disputedCount} 道争议题`
-                    : '本卷无争议题波动'}
+                    : '无争议题波动'}
                 </span>
               </div>
 
-              <div className="kpi-card">
-                <span className="kpi-label">正确率与题量</span>
-                <strong className="kpi-value tabular" style={{ color: 'var(--color-success)' }}>
+              <div className="metric-cell">
+                <span className="metric-label">正确率</span>
+                <strong className="metric-value tabular" style={{ color: 'var(--color-success)' }}>
                   {analysis.accuracy}%
                 </strong>
-                <span className="kpi-sub tabular">
+                <span className="metric-sub tabular">
                   对 {analysis.correctCount} · 错 {analysis.wrongCount} · 未答 {analysis.unansweredCount}
                 </span>
               </div>
 
-              <div className="kpi-card">
-                <span className="kpi-label">静默记录总用时</span>
-                <strong className="kpi-value tabular">{formatDuration(analysis.totalTimeSec)}</strong>
-                <span className="kpi-sub tabular">题均 {analysis.avgTimePerQuestionSec} 秒</span>
+              <div className="metric-cell">
+                <span className="metric-label">总用时</span>
+                <strong className="metric-value tabular">{formatDuration(analysis.totalTimeSec)}</strong>
+                <span className="metric-sub tabular">题均 {analysis.avgTimePerQuestionSec} 秒</span>
               </div>
             </div>
           </section>
 
-          {/* 六大模块得分与超时红线表 */}
-          <section className="card stack-sm">
+          {/* 各模块得分与时间配速 */}
+          <section className="card stack-md">
             <div className="row-between">
-              <h2 style={{ fontSize: 16, fontWeight: 620 }}>各模块得分与时间配速</h2>
+              <h2 className="section-heading">各模块得分与时间配速</h2>
               {analysis.overtimeSections.length > 0 && (
                 <span className="badge badge-warn">
-                  {analysis.overtimeSections.length} 个模块超出建议配速
+                  {analysis.overtimeSections.length} 个模块超时
                 </span>
               )}
             </div>
@@ -623,7 +618,7 @@ export function XingcePracticeView({
                     <th>正确率</th>
                     <th>模块估分</th>
                     <th>实际用时 / 建议</th>
-                    <th>配速状态</th>
+                    <th>配速</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -647,7 +642,7 @@ export function XingcePracticeView({
                             超时 +{formatDuration(s.overtimeSec)}
                           </span>
                         ) : (
-                          <span className="badge badge-success">节奏正常</span>
+                          <span style={{ fontSize: 12.5, color: 'var(--color-success)' }}>正常</span>
                         )}
                       </td>
                     </tr>
@@ -657,26 +652,27 @@ export function XingcePracticeView({
             </div>
           </section>
 
-          {/* 高耗时错题 Top N + 存疑蒙对题 */}
-          <div className="grid-2">
-            <section className="card stack-sm">
+          {/* 高耗时错题 Top N + 存疑题（非对称双栏 + 细线清单，去框套框） */}
+          <div className="grid-asymmetric">
+            <section className="card stack-md">
               <div className="row-between">
-                <h2 style={{ fontSize: 15.5, fontWeight: 620 }}>高耗时错题 Top 揪出</h2>
-                <span className="badge badge-danger">耗时超均值 1.5 倍且做错</span>
+                <h2 className="section-heading">高耗时错题</h2>
+                <span className="meta-text">耗时超均值 1.5 倍且答错</span>
               </div>
               {analysis.slowWrongTop.length === 0 ? (
                 <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                  本次未出现明显超时丢分的题目，时间止损控制不错。
+                  本次无明显超时丢分题。
                 </p>
               ) : (
-                <div className="stack-sm">
+                <div className="ledger-list">
                   {analysis.slowWrongTop.map((item) => {
                     const targetIdx = questions.findIndex((q) => String(q.id) === String(item.qid));
                     return (
                       <button
                         key={item.qid}
                         type="button"
-                        className="card-subtle card-interactive"
+                        className="ledger-row card-interactive"
+                        style={{ padding: '12px 6px' }}
                         onClick={() => {
                           if (targetIdx >= 0) setCurrentIdx(targetIdx);
                           setMode('review');
@@ -687,14 +683,14 @@ export function XingcePracticeView({
                             第 {item.qid} 题 · {item.sectionName}
                           </span>
                           <span className="badge badge-danger tabular">
-                            耗时 {item.timeSec}s（均值 {item.ratioToAvg}×）
+                            {item.timeSec}s（{item.ratioToAvg}×）
                           </span>
                         </div>
                         <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4 }}>
                           {item.stemPreview}…
                         </p>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                          你的答案 {item.userAnswer || '未答'} · 正确答案 {item.correctAnswer}
+                          你的答案 {item.userAnswer || '未答'} · 正确 {item.correctAnswer}
                         </div>
                       </button>
                     );
@@ -703,26 +699,27 @@ export function XingcePracticeView({
               )}
             </section>
 
-            <section className="card stack-sm">
+            <section className="card stack-md">
               <div className="row-between">
-                <h2 style={{ fontSize: 15.5, fontWeight: 620 }}>存疑蒙对与存疑错题</h2>
-                <span className="badge badge-warn tabular">
+                <h2 className="section-heading">存疑题复核</h2>
+                <span className="meta-text tabular">
                   共 {analysis.uncertainGuessedRight.length + analysis.uncertainWrong.length} 题
                 </span>
               </div>
               {analysis.uncertainGuessedRight.length === 0 && analysis.uncertainWrong.length === 0 ? (
                 <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                  作答过程中未标记「存疑」题；下次拿不准时可按快捷键 M 轻标，便于交卷后防假会。
+                  本次未标记存疑题。作答时按 M 可随时轻标。
                 </p>
               ) : (
-                <div className="stack-sm">
+                <div className="ledger-list">
                   {analysis.uncertainGuessedRight.map((item) => {
                     const targetIdx = questions.findIndex((q) => String(q.id) === String(item.qid));
                     return (
                       <button
                         key={`ug-${item.qid}`}
                         type="button"
-                        className="card-subtle card-interactive"
+                        className="ledger-row card-interactive"
+                        style={{ padding: '12px 6px' }}
                         onClick={() => {
                           if (targetIdx >= 0) setCurrentIdx(targetIdx);
                           setMode('review');
@@ -746,7 +743,8 @@ export function XingcePracticeView({
                       <button
                         key={`uw-${item.qid}`}
                         type="button"
-                        className="card-subtle card-interactive"
+                        className="ledger-row card-interactive"
+                        style={{ padding: '12px 6px' }}
                         onClick={() => {
                           if (targetIdx >= 0) setCurrentIdx(targetIdx);
                           setMode('review');
@@ -863,7 +861,7 @@ export function XingcePracticeView({
         {currentQuestion ? (
           <article key={currentQuestion.id} className="question-card">
             <div className="question-meta">
-              <div className="row-wrap">
+              <div className="row-wrap" style={{ gap: 8 }}>
                 <span className="question-num">
                   第 {currentQuestion.id} 题
                   <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
@@ -871,12 +869,14 @@ export function XingcePracticeView({
                     / {questions.length}
                   </span>
                 </span>
-                {currentSection && <span className="badge badge-neutral">{currentSection.name}</span>}
-                {currentQuestion.subType && (
-                  <span className="badge badge-accent">{currentQuestion.subType}</span>
+                {currentSection && (
+                  <span className="meta-text" style={{ color: 'var(--text-secondary)', fontWeight: 550 }}>
+                    {currentSection.name}
+                    {currentQuestion.subType ? ` · ${currentQuestion.subType}` : ''}
+                  </span>
                 )}
                 {(isTopicMode || paper?.mode === 'wrongbook') && currentSourceLabel && (
-                  <span className="badge badge-neutral tabular">{currentSourceLabel}</span>
+                  <span className="meta-text tabular">{currentSourceLabel}</span>
                 )}
                 {mode === 'review' && currentQuestion.disputed && (
                   <span className="badge badge-warn">争议题</span>

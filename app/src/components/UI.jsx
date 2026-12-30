@@ -124,16 +124,16 @@ export function SkeletonList({ count = 3 }) {
   return (
     <div className="grid-2">
       {Array.from({ length: count }).map((_, idx) => (
-        <div key={idx} className="card stack-sm" aria-busy="true">
+        <div key={idx} className="card card-compact stack-sm" aria-busy="true">
           <div className="row-between">
-            <div className="skeleton" style={{ width: 72, height: 22, borderRadius: 999 }} />
-            <div className="skeleton" style={{ width: 56, height: 18 }} />
+            <div className="skeleton" style={{ width: 72, height: 18 }} />
+            <div className="skeleton" style={{ width: 56, height: 16 }} />
           </div>
-          <div className="skeleton" style={{ width: '78%', height: 22, marginTop: 6 }} />
-          <div className="skeleton" style={{ width: '56%', height: 15 }} />
+          <div className="skeleton" style={{ width: '78%', height: 20, marginTop: 6 }} />
+          <div className="skeleton" style={{ width: '56%', height: 14 }} />
           <div className="row-between" style={{ marginTop: 12 }}>
-            <div className="skeleton" style={{ width: 92, height: 32, borderRadius: 8 }} />
-            <div className="skeleton" style={{ width: 78, height: 32, borderRadius: 8 }} />
+            <div className="skeleton" style={{ width: 92, height: 28 }} />
+            <div className="skeleton" style={{ width: 74, height: 28 }} />
           </div>
         </div>
       ))}

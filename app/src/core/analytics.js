@@ -1,9 +1,9 @@
 /**
- * 省考刷题平台 - 行测深度诊断、福建考情定位与答题卡导出引擎
+ * 省考刷题平台 - 行测深度诊断、多省考情定位与答题卡导出引擎
  * 纯框架无关 ES Module
  */
 
-import { DEFAULT_FJ_SECTIONS, normalizeAnswer } from './schema.js';
+import { DEFAULT_XINGCE_SECTIONS, normalizeAnswer } from './schema.js';
 
 function round1(num) {
   return Math.round((Number(num) || 0) * 10) / 10;
@@ -419,9 +419,10 @@ export function buildImprovementAdvice(gapPoints, moduleWeights = null) {
   const weights =
     Array.isArray(moduleWeights) && moduleWeights.length > 0
       ? moduleWeights
-      : DEFAULT_FJ_SECTIONS.map((s) => ({
+      : DEFAULT_XINGCE_SECTIONS.map((s) => ({
           id: s.id,
           name: s.name,
+          count: s.count,
           weight: s.weight,
           gainPerQ: s.weight,
           difficulty: s.difficulty,
@@ -493,7 +494,9 @@ export function buildImprovementAdvice(gapPoints, moduleWeights = null) {
     const maxExtraByMod = { sec6: 4, sec5: 6, sec3: 6, sec1: 5, sec4: 3, sec2: 3 };
     for (const opt of options) {
       if (remaining <= 0) break;
-      const capQ = maxExtraByMod[opt.moduleId] ?? 5;
+      const modInfo = sortedModules.find((m) => m.id === opt.moduleId);
+      const dynamicCap = Math.max(2, Math.min(6, Math.round((modInfo?.count || 15) * 0.25)));
+      const capQ = maxExtraByMod[opt.moduleId] ?? dynamicCap;
       const needed = Math.ceil(remaining / opt.gainPerQ);
       const take = Math.min(capQ, needed);
       if (take > 0) {
@@ -572,26 +575,143 @@ function estimatePercentileFromQuartiles(score, stat) {
 }
 
 /**
- * 岗位分级：
- * - safe: 高于进面分 >= 3 分
- * - sprint: 进面分 ±3 分内（[-3, +3)）
- * - gap: 低于进面分 > 3 分
+ * 岗位分级（默认按 ±3 分边界）：
+ * - safe: 高于进面分 >= threshold 分
+ * - sprint: 进面分 ±threshold 分内（[-threshold, +threshold)）
+ * - gap: 低于进面分 > threshold 分
+ * @param {number} scoreTotal
+ * @param {number} entryScore
+ * @param {number} [threshold=3]
+ * @returns {'safe' | 'sprint' | 'gap'}
  */
-export function classifyPositionTier(score200, entryScore) {
-  const diff = round1(score200 - entryScore);
-  if (diff >= 3) return 'safe';
-  if (diff >= -3) return 'sprint';
+export function classifyPositionTier(scoreTotal, entryScore, threshold = 3) {
+  const bound = typeof threshold === 'number' && Number.isFinite(threshold) && threshold > 0 ? threshold : 3;
+  const diff = round1(scoreTotal - entryScore);
+  if (diff >= bound) return 'safe';
+  if (diff >= -bound) return 'sprint';
   return 'gap';
 }
 
+function resolveScoreRuleConfig(kaoqingData, options = {}) {
+  const fromData = kaoqingData?.scoreRule && typeof kaoqingData.scoreRule === 'object' ? kaoqingData.scoreRule : {};
+  const fromProvince =
+    options?.province?.scoreRule && typeof options.province.scoreRule === 'object' ? options.province.scoreRule : {};
+  const fromOptions = options?.scoreRule && typeof options.scoreRule === 'object' ? options.scoreRule : {};
+
+  const merged = { ...fromProvince, ...fromData, ...fromOptions };
+  const totalScale =
+    typeof merged.totalScale === 'number' && Number.isFinite(merged.totalScale) && merged.totalScale > 0
+      ? merged.totalScale
+      : 200;
+  const convertedScale =
+    typeof merged.convertedScale === 'number' && Number.isFinite(merged.convertedScale) && merged.convertedScale > 0
+      ? merged.convertedScale
+      : 100;
+  const scaleDivisor =
+    typeof merged.scaleDivisor === 'number' && Number.isFinite(merged.scaleDivisor) && merged.scaleDivisor > 0
+      ? merged.scaleDivisor
+      : totalScale / convertedScale;
+  const rawPassLine = merged.passLine200 ?? merged.passLine;
+  const passLine200 =
+    typeof rawPassLine === 'number' && Number.isFinite(rawPassLine) && rawPassLine > 0 ? rawPassLine : null;
+  const passLineXingce =
+    typeof merged.passLineXingce === 'number' && Number.isFinite(merged.passLineXingce) && merged.passLineXingce > 0
+      ? merged.passLineXingce
+      : null;
+  const defaultShenlunAssumed =
+    typeof merged.defaultShenlunAssumed === 'number' &&
+    Number.isFinite(merged.defaultShenlunAssumed) &&
+    merged.defaultShenlunAssumed >= 0
+      ? merged.defaultShenlunAssumed
+      : 65;
+  const tierThreshold =
+    typeof options.tierThreshold === 'number' && Number.isFinite(options.tierThreshold) && options.tierThreshold > 0
+      ? options.tierThreshold
+      : typeof merged.tierThreshold === 'number' && Number.isFinite(merged.tierThreshold) && merged.tierThreshold > 0
+        ? merged.tierThreshold
+        : 3;
+
+  const moduleWeights =
+    Array.isArray(options.moduleWeights) && options.moduleWeights.length > 0
+      ? options.moduleWeights
+      : Array.isArray(merged.moduleWeights) && merged.moduleWeights.length > 0
+        ? merged.moduleWeights
+        : Array.isArray(kaoqingData?.moduleWeights) && kaoqingData.moduleWeights.length > 0
+          ? kaoqingData.moduleWeights
+          : null;
+
+  return {
+    totalScale,
+    convertedScale,
+    scaleDivisor,
+    passLine200,
+    passLineXingce,
+    passLineLabel: typeof merged.passLineLabel === 'string' && merged.passLineLabel.trim() ? merged.passLineLabel.trim() : '公共科目合格线',
+    defaultShenlunAssumed,
+    tierThreshold,
+    note: typeof merged.note === 'string' ? merged.note : '',
+    moduleWeights,
+  };
+}
+
+function resolvePositioningScore(options, scoreRule) {
+  let xingceScore =
+    typeof options.xingceScore === 'number' && Number.isFinite(options.xingceScore) ? options.xingceScore : null;
+  let shenlunScore =
+    typeof options.shenlunScore === 'number' && Number.isFinite(options.shenlunScore) ? options.shenlunScore : null;
+  let shenlunAssumed = false;
+  let score200 = 0;
+  let score100 = 0;
+
+  if (typeof options.totalScore200 === 'number' && Number.isFinite(options.totalScore200)) {
+    score200 = round1(Math.max(0, Math.min(scoreRule.totalScale, options.totalScore200)));
+    score100 = round1(score200 / scoreRule.scaleDivisor);
+  } else if (typeof options.totalScore100 === 'number' && Number.isFinite(options.totalScore100)) {
+    score100 = round1(Math.max(0, Math.min(scoreRule.convertedScale, options.totalScore100)));
+    score200 = round1(score100 * scoreRule.scaleDivisor);
+  } else {
+    const xc = xingceScore ?? 0;
+    if (xingceScore !== null && shenlunScore === null) {
+      // 仅有行测模考分时按省份默认申论参考分暂估，并显式标出 shenlunAssumed
+      shenlunScore = scoreRule.defaultShenlunAssumed;
+      shenlunAssumed = true;
+    }
+    const sl = shenlunScore ?? 0;
+    score200 = round1(Math.max(0, Math.min(scoreRule.totalScale, xc + sl)));
+    score100 = round1(score200 / scoreRule.scaleDivisor);
+  }
+
+  return {
+    score200,
+    score100,
+    scoreTotal: score200,
+    scoreConverted: score100,
+    totalScale: scoreRule.totalScale,
+    convertedScale: scoreRule.convertedScale,
+    xingceScore,
+    shenlunScore,
+    shenlunAssumed,
+    passedLine: scoreRule.passLine200 !== null ? score200 >= scoreRule.passLine200 : null,
+    passLine200: scoreRule.passLine200,
+    passLineXingce: scoreRule.passLineXingce,
+    passLineLabel: scoreRule.passLineLabel,
+  };
+}
+
 /**
- * 福建考情定位与选岗引擎
- * @param {object} kaoqingData - 来自 app/public/data/fujian/kaoqing.json
+ * 通用多省考情定位与选岗引擎
+ * 动态读取 kaoqingData.scoreRule 与 moduleWeights，无省份硬编码
+ *
+ * @param {object} kaoqingData - 任意省份考情数据包（如 fujian/kaoqing.json 或 provinces/liaoning/kaoqing.json）
  * @param {{
  *   xingceScore?: number,
  *   shenlunScore?: number,
  *   totalScore200?: number,
  *   totalScore100?: number,
+ *   province?: { id?: string, name?: string, shortName?: string, scoreRule?: object },
+ *   scoreRule?: object,
+ *   moduleWeights?: Array<object>,
+ *   tierThreshold?: number,
  *   filters?: {
  *     city?: string,
  *     category?: string,
@@ -602,39 +722,18 @@ export function classifyPositionTier(score200, entryScore) {
  *     tier?: 'all' | 'safe' | 'sprint' | 'gap' | 'safe_or_sprint',
  *     onlyOfficialScore?: boolean,
  *   },
- *   targetPositionId?: string
- * }} params
+ *   targetPositionId?: string,
+ * }} [options]
  */
-export function analyzeFujianPositioning(kaoqingData, params = {}) {
-  const data = kaoqingData || {};
+export function analyzeProvincePositioning(kaoqingData, options = {}) {
+  const data = kaoqingData && typeof kaoqingData === 'object' ? kaoqingData : {};
   const allPositions = Array.isArray(data.positions) ? data.positions : [];
   const cityStats = Array.isArray(data.cityStats) ? data.cityStats : [];
-  const moduleWeights = data?.scoreRule?.moduleWeights || null;
+  const scoreRule = resolveScoreRuleConfig(data, options);
 
-  // 1) 双口径分数换算（200分制 与 100分制）
-  let xingceScore = typeof params.xingceScore === 'number' && Number.isFinite(params.xingceScore) ? params.xingceScore : null;
-  let shenlunScore = typeof params.shenlunScore === 'number' && Number.isFinite(params.shenlunScore) ? params.shenlunScore : null;
-  let shenlunAssumed = false;
-  let score200 = 0;
-  let score100 = 0;
-
-  if (typeof params.totalScore200 === 'number' && Number.isFinite(params.totalScore200)) {
-    score200 = round1(Math.max(0, Math.min(200, params.totalScore200)));
-    score100 = round1(score200 / 2);
-  } else if (typeof params.totalScore100 === 'number' && Number.isFinite(params.totalScore100)) {
-    score100 = round1(Math.max(0, Math.min(100, params.totalScore100)));
-    score200 = round1(score100 * 2);
-  } else {
-    const xc = xingceScore ?? 0;
-    if (xingceScore !== null && shenlunScore === null) {
-      // 仅有行测模考分时默认按省考申论常见中等分 65 暂估，并显式标出 shenlunAssumed
-      shenlunScore = 65;
-      shenlunAssumed = true;
-    }
-    const sl = shenlunScore ?? 0;
-    score200 = round1(Math.max(0, Math.min(200, xc + sl)));
-    score100 = round1(score200 / 2);
-  }
+  // 1) 双口径分数换算（默认 200分制 与 100分制，由 scoreRule 动态驱动）
+  const score = resolvePositioningScore(options, scoreRule);
+  const { score200 } = score;
 
   // 2) 全省进面分百分位排名
   const validScoredPositions = allPositions.filter(
@@ -663,7 +762,7 @@ export function analyzeFujianPositioning(kaoqingData, params = {}) {
     }
     const refScore = Number(stat.medianEntryScore ?? stat.avgEntryScore ?? 0);
     const diffToMedian = round1(score200 - refScore);
-    const tier = classifyPositionTier(score200, refScore);
+    const tier = classifyPositionTier(score200, refScore, scoreRule.tierThreshold);
 
     return {
       ...stat,
@@ -675,7 +774,7 @@ export function analyzeFujianPositioning(kaoqingData, params = {}) {
   });
 
   // 4) 岗位逐条分级与多维筛选
-  const filters = params.filters || {};
+  const filters = options.filters || {};
   const cityFilter = filters.city && filters.city !== '全部' ? String(filters.city).trim() : '';
   const categoryFilter = filters.category && filters.category !== '全部' ? String(filters.category).trim() : '';
   const eduFilter = filters.education && filters.education !== '全部' ? String(filters.education).trim() : '';
@@ -688,12 +787,12 @@ export function analyzeFujianPositioning(kaoqingData, params = {}) {
 
   const enrichedAll = validScoredPositions.map((pos) => {
     const diff = round1(score200 - pos.entryScore);
-    const tier = classifyPositionTier(score200, pos.entryScore);
+    const tier = classifyPositionTier(score200, pos.entryScore, scoreRule.tierThreshold);
     const tierLabel = tier === 'safe' ? '稳妥' : tier === 'sprint' ? '冲刺' : '需提分';
-    const advice = buildImprovementAdvice(pos.entryScore - score200, moduleWeights);
+    const advice = buildImprovementAdvice(pos.entryScore - score200, scoreRule.moduleWeights);
     return {
       ...pos,
-      entryScore100: round1(pos.entryScore / 2),
+      entryScore100: round1(pos.entryScore / scoreRule.scaleDivisor),
       diff,
       tier,
       tierLabel,
@@ -732,19 +831,19 @@ export function analyzeFujianPositioning(kaoqingData, params = {}) {
   // 目标岗位专项提分建议
   let targetPosition = null;
   let targetAdvice = null;
-  if (params.targetPositionId) {
-    targetPosition = enrichedAll.find((p) => String(p.id) === String(params.targetPositionId)) || null;
+  if (options.targetPositionId) {
+    targetPosition = enrichedAll.find((p) => String(p.id) === String(options.targetPositionId)) || null;
     targetAdvice = targetPosition ? targetPosition.improvementAdvice : null;
   }
 
   return {
-    score: {
-      score200,
-      score100,
-      xingceScore,
-      shenlunScore,
-      shenlunAssumed,
+    province: {
+      id: data.provinceId || options.province?.id || '',
+      name: data.provinceName || data.province || options.province?.name || '',
+      shortName: data.provinceShortName || options.province?.shortName || '',
     },
+    scoreRule,
+    score,
     provincePercentile,
     totalEvaluatedPositions: validScoredPositions.length,
     cityRankings,
@@ -759,6 +858,12 @@ export function analyzeFujianPositioning(kaoqingData, params = {}) {
     targetAdvice,
   };
 }
+
+/**
+ * 兼容旧版福建考情分析函数别名，请新代码优先使用 analyzeProvincePositioning
+ * @deprecated 请使用 analyzeProvincePositioning
+ */
+export const analyzeFujianPositioning = analyzeProvincePositioning;
 
 /**
  * 导出行测 Markdown 答题卡与诊断报告

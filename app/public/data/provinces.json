@@ -1,0 +1,197 @@
+{
+  "version": "1.0",
+  "updatedAt": "2026-12-30",
+  "defaultProvinceId": "fujian",
+  "provinces": [
+    {
+      "id": "fujian",
+      "name": "福建省",
+      "shortName": "福建",
+      "examSystem": "全国多省联考（福建卷）",
+      "defaultCity": "福州",
+      "cities": [
+        "省直",
+        "福州",
+        "厦门",
+        "泉州",
+        "漳州",
+        "莆田",
+        "龙岩",
+        "三明",
+        "南平",
+        "宁德",
+        "平潭"
+      ],
+      "scoreRule": {
+        "totalScale": 200,
+        "convertedScale": 100,
+        "scaleDivisor": 2,
+        "passLine200": 105,
+        "passLineXingce": 50,
+        "passLineLabel": "A类公共科目合格线",
+        "defaultShenlunAssumed": 65,
+        "note": "福建省考A类笔试按（行测+申论）200分制统计，最终成绩=笔试总分÷2+面试成绩；页面同时支持200分制与折算100分制双口径对照。2026年福建A类省考合格线为公共科目总分≥105分且行测≥50分。",
+        "moduleWeights": [
+          {
+            "id": "sec1",
+            "name": "政治理论",
+            "count": 20,
+            "weight": 0.7,
+            "gainPerQ": 0.7,
+            "difficulty": "中"
+          },
+          {
+            "id": "sec2",
+            "name": "常识判断",
+            "count": 15,
+            "weight": 0.6,
+            "gainPerQ": 0.6,
+            "difficulty": "难"
+          },
+          {
+            "id": "sec3",
+            "name": "言语理解",
+            "count": 30,
+            "weight": 0.8,
+            "gainPerQ": 0.8,
+            "difficulty": "中"
+          },
+          {
+            "id": "sec4",
+            "name": "数量关系",
+            "count": 10,
+            "weight": 1.0,
+            "gainPerQ": 1.0,
+            "difficulty": "难"
+          },
+          {
+            "id": "sec5",
+            "name": "判断推理",
+            "count": 30,
+            "weight": 0.9,
+            "gainPerQ": 0.9,
+            "difficulty": "中"
+          },
+          {
+            "id": "sec6",
+            "name": "资料分析",
+            "count": 15,
+            "weight": 1.067,
+            "gainPerQ": 1.07,
+            "difficulty": "易提分"
+          }
+        ]
+      },
+      "capabilities": {
+        "hasKaoqing": true,
+        "hasTrends": true,
+        "hasPapers": true,
+        "hasBanks": true
+      },
+      "dataPaths": {
+        "kaoqing": "data/fujian/kaoqing.json",
+        "trends": "data/fujian/exam_trends.json",
+        "papersIndex": "data/papers/index.json",
+        "banksIndex": "data/banks/index.json"
+      }
+    },
+    {
+      "id": "liaoning",
+      "name": "辽宁省",
+      "shortName": "辽宁",
+      "examSystem": "全国多省联考（辽宁卷，A/B类分级命题）",
+      "defaultCity": "沈阳",
+      "cities": [
+        "省直",
+        "沈阳",
+        "大连",
+        "鞍山",
+        "抚顺",
+        "本溪",
+        "丹东",
+        "锦州",
+        "营口",
+        "阜新",
+        "辽阳",
+        "盘锦",
+        "铁岭",
+        "朝阳",
+        "葫芦岛"
+      ],
+      "scoreRule": {
+        "totalScale": 200,
+        "convertedScale": 100,
+        "scaleDivisor": 2,
+        "passLine200": 100,
+        "passLineXingce": null,
+        "passLineLabel": "市级以上A类 ≥50分（200分制100分），县乡B类 ≥45分（200分制90分）；公安专业科目 ≥50分",
+        "defaultShenlunAssumed": 65,
+        "note": "2026年辽宁省考官方公告（lnrsks.com）规定：普通岗笔试成绩=行测×50%+申论×50%（百分制，对应200分制=行测+申论），公安岗笔试成绩=行测×40%+申论×30%+公安专业科目×30%；总成绩=笔试×50%+面试×50%，面试合格线60分，98.6%岗位面试比例为1:2。2026官方笔试合格线：市级以上A类50分（200分制100分）、县区以下B类45分（200分制90分），公安专业科目50分，不单设行测合格线。行测120题各模块权重为参考估算（官方不公布绝对单题分值）。",
+        "moduleWeights": [
+          {
+            "id": "sec1",
+            "name": "政治理论",
+            "count": 15,
+            "weight": 0.7,
+            "gainPerQ": 0.7,
+            "difficulty": "中"
+          },
+          {
+            "id": "sec2",
+            "name": "常识判断",
+            "count": 15,
+            "weight": 0.6,
+            "gainPerQ": 0.6,
+            "difficulty": "难"
+          },
+          {
+            "id": "sec3",
+            "name": "言语理解",
+            "count": 30,
+            "weight": 0.8,
+            "gainPerQ": 0.8,
+            "difficulty": "中"
+          },
+          {
+            "id": "sec4",
+            "name": "数量关系",
+            "count": 10,
+            "weight": 1.0,
+            "gainPerQ": 1.0,
+            "difficulty": "难"
+          },
+          {
+            "id": "sec5",
+            "name": "判断推理",
+            "count": 30,
+            "weight": 0.85,
+            "gainPerQ": 0.85,
+            "difficulty": "中"
+          },
+          {
+            "id": "sec6",
+            "name": "资料分析",
+            "count": 20,
+            "weight": 1.05,
+            "gainPerQ": 1.05,
+            "difficulty": "易提分"
+          }
+        ],
+        "passLineB200": 90,
+        "passLinePoliceMajor": 50
+      },
+      "capabilities": {
+        "hasKaoqing": true,
+        "hasTrends": false,
+        "hasPapers": false,
+        "hasBanks": false
+      },
+      "dataPaths": {
+        "kaoqing": "data/provinces/liaoning/kaoqing.json",
+        "trends": null,
+        "papersIndex": null,
+        "banksIndex": null
+      }
+    }
+  ]
+}

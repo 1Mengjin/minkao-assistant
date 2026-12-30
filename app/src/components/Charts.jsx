@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 /**
  * 纯 SVG 极简历次作答分数折线图（零第三方图表依赖）
  */
-export function ScoreTrendChart({ points = [], height = 188 }) {
+export function ScoreTrendChart({ points = [], height = 196 }) {
   const [hoverIdx, setHoverIdx] = useState(null);
 
   if (!points || points.length === 0) {
@@ -13,7 +13,7 @@ export function ScoreTrendChart({ points = [], height = 188 }) {
   const width = 640;
   const padL = 38;
   const padR = 20;
-  const padT = 22;
+  const padT = 20;
   const padB = 30;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
@@ -29,18 +29,20 @@ export function ScoreTrendChart({ points = [], height = 188 }) {
     return { ...p, x, y };
   });
 
-  const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+  const linePath = coords
+    .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+    .join(' ');
   const ticks = [minVal, Math.round((minVal + maxVal) / 2), maxVal];
   const activePoint = hoverIdx !== null ? coords[hoverIdx] : coords[coords.length - 1];
 
   return (
     <div style={{ width: '100%' }}>
-      <div className="row-between" style={{ marginBottom: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
-        <span>
-          {activePoint ? `${activePoint.label} · ${activePoint.subjectLabel || '模考'}` : '历次作答曲线'}
+      <div className="row-between" style={{ marginBottom: 10, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {activePoint ? `${activePoint.label} · ${activePoint.subjectLabel || '模考'}` : '历次作答'}
         </span>
         {activePoint && (
-          <strong style={{ color: 'var(--accent)', fontSize: 14 }} className="tabular">
+          <strong style={{ color: 'var(--accent)', fontSize: 15, flexShrink: 0 }} className="tabular">
             {Number(activePoint.score).toFixed(1)} 分
           </strong>
         )}
@@ -63,7 +65,7 @@ export function ScoreTrendChart({ points = [], height = 188 }) {
                 stroke="rgba(24,26,31,0.08)"
                 strokeDasharray="3 3"
               />
-              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#8A909B">
+              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#7A808E">
                 {tick}
               </text>
             </g>
@@ -106,7 +108,7 @@ export function ScoreTrendChart({ points = [], height = 188 }) {
                   y={height - 8}
                   textAnchor="middle"
                   fontSize="11"
-                  fill={isSelected ? '#181A1F' : '#8A909B'}
+                  fill={isSelected ? '#181A1F' : '#7A808E'}
                 >
                   {c.shortDate || c.label}
                 </text>
@@ -120,34 +122,56 @@ export function ScoreTrendChart({ points = [], height = 188 }) {
 }
 
 /**
- * 福建各地市进面分可视化区间条形图（纯 SVG，标出“你在这里”竖线）
+ * 各考区进面分可视化区间条形图（纯 SVG，动态适配多省分值区间，标出“你在这里”竖线）
  */
 export function CityScoreRangeChart({
   cityStats = [],
   userScore200 = 135,
   selectedCity = '全部',
+  provinceName = '',
+  passLine200 = null,
   onSelectCity,
 }) {
   if (!cityStats || cityStats.length === 0) return null;
 
-  const rowH = 38;
+  const rowH = 36;
   const padT = 34;
   const padB = 26;
-  const padL = 74;
-  const padR = 64;
+  const padL = 76;
+  const padR = 58;
   const width = 680;
   const height = padT + cityStats.length * rowH + padB;
   const innerW = width - padL - padR;
 
-  const minScale = 100;
-  const maxScale = 165;
+  // 根据真实地市区间与当前分数动态确定横轴刻度，兼容多省分值差异
+  const allVals = [];
+  for (const item of cityStats) {
+    if (Number.isFinite(item.minEntryScore)) allVals.push(item.minEntryScore);
+    if (Number.isFinite(item.maxEntryScore)) allVals.push(item.maxEntryScore);
+    if (Number.isFinite(item.p25)) allVals.push(item.p25);
+    if (Number.isFinite(item.p75)) allVals.push(item.p75);
+    if (Number.isFinite(item.medianEntryScore)) allVals.push(item.medianEntryScore);
+    if (Number.isFinite(item.avgEntryScore)) allVals.push(item.avgEntryScore);
+  }
+  const rawMin = allVals.length > 0 ? Math.min(...allVals) : 105;
+  const rawMax = allVals.length > 0 ? Math.max(...allVals) : 160;
+  const minScale = Math.max(60, Math.floor((Math.min(rawMin, passLine200 || rawMin) - 5) / 10) * 10);
+  const maxScale = Math.min(200, Math.ceil((Math.max(rawMax, userScore200) + 5) / 10) * 10);
+  const span = Math.max(30, maxScale - minScale);
+
   const toX = (score) => {
     const clamped = Math.max(minScale, Math.min(maxScale, Number(score) || minScale));
-    return padL + ((clamped - minScale) / (maxScale - minScale)) * innerW;
+    return padL + ((clamped - minScale) / span) * innerW;
   };
 
+  const step = span <= 50 ? 10 : span <= 90 ? 10 : 15;
+  const axisTicks = [];
+  for (let t = Math.ceil(minScale / step) * step; t <= maxScale; t += step) {
+    axisTicks.push(t);
+  }
+
   const userX = toX(userScore200);
-  const axisTicks = [105, 115, 125, 135, 145, 155, 165];
+  const labelPrefix = provinceName ? `${provinceName}各地市` : '各考区';
 
   return (
     <div style={{ width: '100%' }}>
@@ -155,7 +179,7 @@ export function CityScoreRangeChart({
         viewBox={`0 0 ${width} ${height}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
         role="img"
-        aria-label="福建各地市进面分数区间与我的成绩定位图"
+        aria-label={`${labelPrefix}进面分数区间与成绩定位图`}
       >
         {/* 刻度网格 */}
         {axisTicks.map((t) => {
@@ -170,7 +194,7 @@ export function CityScoreRangeChart({
                 stroke="rgba(24,26,31,0.07)"
                 strokeWidth="1"
               />
-              <text x={x} y={height - 8} textAnchor="middle" fontSize="11" fill="#8A909B">
+              <text x={x} y={height - 8} textAnchor="middle" fontSize="11" fill="#7A808E">
                 {t}
               </text>
             </g>
@@ -180,11 +204,11 @@ export function CityScoreRangeChart({
         {/* 各地市区间条 */}
         {cityStats.map((item, idx) => {
           const y = padT + idx * rowH + rowH / 2;
-          const minVal = item.minEntryScore ?? Math.max(105, (item.p25 || item.avgEntryScore || 130) - 10);
-          const maxVal = item.maxEntryScore ?? Math.min(162, (item.p75 || item.avgEntryScore || 138) + 10);
-          const p25 = item.p25 ?? ((item.avgEntryScore || 132) - 5);
-          const p75 = item.p75 ?? ((item.avgEntryScore || 132) + 5);
-          const mid = item.medianEntryScore ?? item.avgEntryScore ?? 132;
+          const mid = item.medianEntryScore ?? item.avgEntryScore ?? 130;
+          const p25 = item.p25 ?? mid - 5;
+          const p75 = item.p75 ?? mid + 5;
+          const minVal = item.minEntryScore ?? Math.max(minScale, p25 - 8);
+          const maxVal = item.maxEntryScore ?? Math.min(maxScale, p75 + 8);
           const isSelected = selectedCity === item.city;
           const isAboveMid = userScore200 >= mid;
 
@@ -196,12 +220,12 @@ export function CityScoreRangeChart({
             >
               {isSelected && (
                 <rect
-                  x={4}
-                  y={y - 16}
-                  width={width - 8}
-                  height={32}
-                  rx="8"
-                  fill="rgba(31,78,95,0.06)"
+                  x={2}
+                  y={y - 15}
+                  width={width - 4}
+                  height={30}
+                  rx="4"
+                  fill="rgba(31,78,95,0.07)"
                 />
               )}
               <text
@@ -221,41 +245,41 @@ export function CityScoreRangeChart({
                 y1={y}
                 x2={toX(maxVal)}
                 y2={y}
-                stroke="rgba(24,26,31,0.18)"
-                strokeWidth="2"
+                stroke="rgba(24,26,31,0.16)"
+                strokeWidth="1.8"
                 strokeLinecap="round"
               />
 
               {/* 核心进面区间 p25 - p75 */}
               <rect
                 x={toX(p25)}
-                y={y - 7}
+                y={y - 6}
                 width={Math.max(8, toX(p75) - toX(p25))}
-                height={14}
-                rx="4"
-                fill={isAboveMid ? 'rgba(35,107,82,0.20)' : 'rgba(31,78,95,0.16)'}
-                stroke={isAboveMid ? '#236B52' : '#1F4E5F'}
-                strokeWidth="1.2"
+                height={12}
+                rx="2"
+                fill={isAboveMid ? 'rgba(42,107,82,0.20)' : 'rgba(31,78,95,0.15)'}
+                stroke={isAboveMid ? '#2A6B52' : '#1F4E5F'}
+                strokeWidth="1.1"
               />
 
-              {/* 中位数标记点 */}
+              {/* 中位数标记线 */}
               <line
                 x1={toX(mid)}
-                y1={y - 9}
+                y1={y - 8}
                 x2={toX(mid)}
-                y2={y + 9}
-                stroke={isAboveMid ? '#236B52' : '#1F4E5F'}
+                y2={y + 8}
+                stroke={isAboveMid ? '#2A6B52' : '#1F4E5F'}
                 strokeWidth="2.2"
                 strokeLinecap="round"
               />
 
-              {/* 右侧数值 */}
+              {/* 右侧中位数 */}
               <text
                 x={width - padR + 8}
                 y={y + 4}
                 textAnchor="start"
                 fontSize="11.5"
-                fill="#5C6370"
+                fill="#525866"
                 className="tabular"
               >
                 {Number(mid).toFixed(1)}
@@ -270,14 +294,14 @@ export function CityScoreRangeChart({
           y1={padT - 8}
           x2={userX}
           y2={height - padB}
-          stroke="#B43A3A"
-          strokeWidth="1.8"
+          stroke="#B43838"
+          strokeWidth="1.6"
           strokeDasharray="4 3"
         />
-        <g transform={`translate(${Math.min(width - 96, Math.max(padL, userX))}, 14)`}>
-          <rect x="-42" y="-11" width="84" height="20" rx="10" fill="#B43A3A" />
+        <g transform={`translate(${Math.min(width - 96, Math.max(padL, userX))}, 13)`}>
+          <rect x="-42" y="-10" width="84" height="19" rx="3" fill="#B43838" />
           <text x="0" y="3" textAnchor="middle" fontSize="11" fontWeight="600" fill="#FAF9F6">
-            你在这里 {Number(userScore200).toFixed(1)}
+            当前 {Number(userScore200).toFixed(1)}
           </text>
         </g>
       </svg>
@@ -292,7 +316,7 @@ export function ModuleAbilityBars({ modules = [] }) {
   if (!modules || modules.length === 0) return null;
 
   return (
-    <div className="stack-sm">
+    <div className="stack-md">
       {modules.map((m) => {
         const pct = Math.max(0, Math.min(100, Math.round(m.accuracy || 0)));
         const barColor =
@@ -308,10 +332,10 @@ export function ModuleAbilityBars({ modules = [] }) {
               <span style={{ fontWeight: 550, color: 'var(--text-primary)' }}>{m.name}</span>
               <span style={{ color: 'var(--text-secondary)', fontSize: 12 }} className="tabular">
                 {m.correct}/{m.total} 题 · <strong style={{ color: barColor }}>{pct}%</strong>
-                {typeof m.avgSeconds === 'number' && m.avgSeconds > 0 ? ` · 均 ${m.avgSeconds}s/题` : ''}
+                {typeof m.avgSeconds === 'number' && m.avgSeconds > 0 ? ` · ${m.avgSeconds}s/题` : ''}
               </span>
             </div>
-            <div className="progress-track" style={{ height: 7 }}>
+            <div className="progress-track" style={{ height: 6 }}>
               <div
                 className="progress-fill"
                 style={{ width: `${pct}%`, background: barColor }}

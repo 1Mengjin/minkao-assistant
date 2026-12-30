@@ -15,7 +15,7 @@
   z-index: var(--z-nav);
   height: 52px;
   background: rgba(250, 249, 246, 0.94);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -74,9 +74,9 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 32px;
+  height: 30px;
   padding: 0 10px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   color: var(--text-secondary);
   background: var(--bg-subtle);
@@ -84,16 +84,12 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
 .timer-pill:hover {
   color: var(--text-primary);
   border-color: var(--border-strong);
-}
-
-.timer-pill:active {
-  transform: scale(0.97);
 }
 
 /* 行测桌面双栏 */
@@ -104,7 +100,7 @@
   margin: 0 auto;
   padding: var(--space-6) var(--space-5) var(--space-10);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 296px;
+  grid-template-columns: minmax(0, 1fr) 292px;
   gap: var(--space-6);
   align-items: start;
 }
@@ -114,13 +110,12 @@
   justify-content: center;
 }
 
-/* 单题沉浸卡片 */
+/* 单题沉浸卡片（无多余阴影，利落轮廓） */
 .question-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: var(--space-6);
-  box-shadow: var(--shadow-xs);
   animation: fadeIn var(--dur-fast) var(--ease-out);
 }
 
@@ -143,8 +138,8 @@
 
 .question-material {
   background: var(--bg-canvas);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-left: 2px solid var(--color-primary-border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   padding: var(--space-4);
   margin-bottom: var(--space-5);
   font-size: calc(var(--reading-size) - 1px);
@@ -175,7 +170,7 @@
 .question-material img {
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   margin: var(--space-2) auto;
 }
 
@@ -191,7 +186,7 @@
 .question-stem img {
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   margin: var(--space-2) 0;
 }
 
@@ -206,8 +201,7 @@
   margin: var(--space-4) 0 var(--space-5);
   padding: var(--space-3);
   background: var(--bg-canvas);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   display: flex;
   justify-content: center;
 }
@@ -221,7 +215,7 @@
   max-height: 380px;
   height: auto;
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 
 .question-analysis {
@@ -235,7 +229,7 @@
 .question-analysis img {
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   margin: var(--space-2) 0;
 }
 
@@ -260,7 +254,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: 13px var(--space-4);
+  padding: 12px var(--space-4);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
@@ -269,17 +263,12 @@
   color: var(--text-primary);
   transition:
     border-color var(--dur-fast) var(--ease-out),
-    background-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+    background-color var(--dur-fast) var(--ease-out);
 }
 
 .option-item:hover {
   border-color: var(--accent-border);
   background: var(--bg-canvas);
-}
-
-.option-item:active {
-  transform: scale(0.985);
 }
 
 .option-item.is-selected {
@@ -298,10 +287,10 @@
 }
 
 .option-key {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-default);
   display: inline-flex;
   align-items: center;
@@ -340,7 +329,7 @@
   max-width: 100%;
   max-height: 180px;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   vertical-align: middle;
   display: inline-block;
 }
@@ -375,8 +364,8 @@
 }
 
 .sheet-cell {
-  height: 34px;
-  border-radius: var(--radius-sm);
+  height: 32px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-subtle);
   background: var(--bg-canvas);
   font-size: var(--text-xs);
@@ -387,7 +376,7 @@
   align-items: center;
   justify-content: center;
   position: relative;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .sheet-cell:hover {
@@ -395,13 +384,9 @@
   color: var(--accent);
 }
 
-.sheet-cell:active {
-  transform: scale(0.94);
-}
-
 .sheet-cell.is-current {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  border-width: 1.5px;
   color: var(--accent);
   font-weight: 700;
 }
@@ -491,8 +476,7 @@
   margin: var(--space-3) 0;
   padding: var(--space-2);
   background: var(--bg-canvas);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   display: flex;
   justify-content: center;
 }
@@ -500,7 +484,7 @@
 .material-figure img {
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 
 .shenlun-rich-content {
@@ -521,7 +505,7 @@
 .shenlun-rich-content img {
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   margin: var(--space-2) 0;
 }
 
@@ -560,14 +544,13 @@
   flex-wrap: wrap;
   gap: var(--space-3);
   padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--bg-canvas);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
 }
 
 .material-highlight {
   background: var(--highlight-mark);
-  border-radius: 3px;
+  border-radius: 2px;
   padding: 0 2px;
 }
 
@@ -581,7 +564,7 @@
   padding: var(--space-3) var(--space-2);
   background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
 }
 
 .grid-paper {
@@ -727,7 +710,7 @@
     bottom: 0;
     z-index: var(--z-nav);
     background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(10px);
+    backdrop-filter: blur(8px);
     border-top: 1px solid var(--border-subtle);
     padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
     display: flex;
